@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+  <meta http-equiv="Pragma" content="no-cache"/>
+  <title>RetroBoard — Run better retrospectives</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: #fdf6ff;
+      color: #2d1b4e;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── SOFT BACKGROUND ─────────────────────────────── */
+    .bg-blob {
+      position: fixed; border-radius: 50%;
+      filter: blur(70px); opacity: .22;
+      pointer-events: none; z-index: 0;
+    }
+    .bb1 { width: 420px; height: 420px; background: #fce7f3; top: -100px; left: -80px; }
+    .bb2 { width: 360px; height: 360px; background: #ede9fe; top: 0;      right: -80px; }
+    .bb3 { width: 300px; height: 300px; background: #fef9c3; bottom: 30%; left: -60px; }
+    .bb4 { width: 280px; height: 280px; background: #dbeafe; bottom: 15%; right: -50px; }
+
+    /* ── NAVBAR ──────────────────────────────────────── */
+    .navbar {
+      position: relative; z-index: 20;
+      display: flex; align-items: center;
+      padding: .6rem 2.5rem;
+      flex-shrink: 0;
+    }
+    .nav-logo {
+      display: flex; align-items: center; gap: .55rem;
+      font-size: 1rem; font-weight: 800; color: #2d1b4e;
+      text-decoration: none;
+    }
+    .nav-logo-box {
+      width: 34px; height: 34px;
+      background: #fff0b3; border: 2px solid #c4b5fd;
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+    }
+
+    /* ── PAGE WRAPPER ────────────────────────────────── */
+    .page {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      z-index: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* ── HERO SECTION ────────────────────────────────── */
+    .hero-section {
+      position: relative;
+      flex: 0 0 auto;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      padding: 0 280px 0.5rem;
+      min-height: 380px;
+      height: 46vh;
+      margin-top: 2rem;
+    }
+
+    /* ── STICKY NOTES — absolutely positioned ────────── */
+    .sn {
+      position: absolute;
+      width: 260px;
+      padding: 2rem 1.5rem 1.7rem;
+      border-radius: 8px;
+      text-align: center;
+      box-shadow: 5px 8px 24px rgba(0,0,0,.14);
+      z-index: 5;
+    }
+    .sn::after {
+      content: ''; position: absolute; bottom: 0; right: 0;
+      width: 26px; height: 26px; background: rgba(0,0,0,.08);
+      clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    }
+    .sn-pin {
+      position: absolute; top: -15px; left: 50%;
+      transform: translateX(-50%); font-size: 1.5rem;
+    }
+    .sn-icon  { font-size: 2.6rem; display: block; margin-bottom: .5rem; }
+    .sn-label { font-size: 1.1rem; font-weight: 800; color: #2d1b4e; line-height: 1.4; }
+
+    /* well spread — no overlap guaranteed */
+    .sn-tl { top: 5%;   left: 15%;  transform: rotate(-4deg); z-index: 3; }
+    .sn-bl { top: 54%;  left: 15%;  transform: rotate( 3deg); z-index: 3; }
+    .sn-tr { top: 5%;   right: 15%; transform: rotate( 4deg); z-index: 3; }
+    .sn-br { top: 54%;  right: 15%; transform: rotate(-3deg); z-index: 3; }
+
+    .sn--green  { background: #bbf7d0; }
+    .sn--yellow { background: #fef9c3; }
+    .sn--pink   { background: #fce7f3; }
+    .sn--blue   { background: #bfdbfe; }
+
+    /* small dash accent marks */
+    .sn-dash {
+      position: absolute; font-size: .75rem; font-weight: 900;
+      color: #7c3aed; opacity: .55; letter-spacing: 3px; z-index: 4;
+    }
+    .sd-tl  { top: 6%;  left: 19%; }
+    .sd-bl  { bottom: 10%; left: 17%; }
+    .sd-tr  { top: 6%;  right: 17%; }
+    .sd-br  { bottom: 10%; right: 15%; }
+
+    /* ── CENTER CONTENT ──────────────────────────────── */
+    .center {
+      text-align: center;
+      display: flex; flex-direction: column; align-items: center;
+      gap: 0;
+    }
+
+    .title-wrap {
+      position: relative; display: inline-block;
+      margin-bottom: .65rem;
+    }
+    .spark {
+      position: absolute; color: #f59e0b; font-weight: 900; line-height: 1;
+      animation: spk 2.5s ease-in-out infinite;
+    }
+    .sp1 { font-size: 1.9rem; top: 10px;  left: -55px; --sr:-22deg; animation-delay:0s;   }
+    .sp2 { font-size: 1.2rem; top:  2px;  left: -35px; --sr: -8deg; animation-delay:.2s;  }
+    .sp3 { font-size: 1.9rem; top: 10px;  right:-55px; --sr: 22deg; animation-delay:.4s;  }
+    .sp4 { font-size: 1.2rem; top:  2px;  right:-35px; --sr:  8deg; animation-delay:.6s;  }
+    @keyframes spk {
+      0%,100%{ transform: scale(1)   rotate(var(--sr,0deg)); opacity: 1;   }
+      50%    { transform: scale(1.3) rotate(var(--sr,0deg)); opacity: .45; }
+    }
+
+    .hero-title {
+      font-size: 5.4rem; font-weight: 900;
+      color: #2d1b4e; letter-spacing: -.03em; line-height: .95;
+      animation: fadeUp .35s ease both;
+    }
+
+    .hero-pill {
+      display: inline-block;
+      background: #ede9fe; border: 2px solid #c4b5fd;
+      border-radius: 999px; padding: .5rem 1.6rem;
+      font-size: .95rem; font-weight: 700; color: #5b21b6;
+      margin-bottom: .55rem;
+      animation: fadeUp .35s .08s ease both;
+    }
+
+    .hero-sub {
+      font-size: .9rem; color: #a78bfa; font-weight: 600;
+      margin-bottom: 1.1rem;
+      animation: fadeUp .35s .14s ease both;
+    }
+
+    .cta-wrap {
+      display: flex; gap: 1rem; justify-content: center;
+      margin-bottom: .85rem;
+      animation: fadeUp .35s .2s ease both;
+    }
+
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: .45rem;
+      padding: .9rem 2.2rem;
+      background: #4c1d95;
+      color: #fff; border: none; border-radius: 999px;
+      font-size: 1rem; font-weight: 800; font-family: 'Nunito',sans-serif;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(76,29,149,.35);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 7px 22px rgba(76,29,149,.45); }
+
+    .btn-secondary {
+      display: inline-flex; align-items: center; gap: .45rem;
+      padding: .9rem 2.2rem;
+      background: transparent; color: #5b21b6;
+      border: 2.5px solid #c4b5fd; border-radius: 999px;
+      font-size: 1rem; font-weight: 800; font-family: 'Nunito',sans-serif;
+      cursor: pointer; transition: background .15s, transform .15s;
+    }
+    .btn-secondary:hover { background: #f5f3ff; transform: translateY(-2px); }
+
+    .chips {
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: .4rem; max-width: 520px;
+      animation: fadeUp .35s .26s ease both;
+      margin-top: .5rem;
+    }
+    .chip { padding: .28rem .85rem; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+    .cy { background:#fef9c3; color:#92400e; border:2px solid #fde047; }
+    .cp { background:#ede9fe; color:#5b21b6; border:2px solid #ddd6fe; }
+    .ck { background:#fce7f3; color:#9d174d; border:2px solid #fbcfe8; }
+    .cb { background:#dbeafe; color:#1e3a8a; border:2px solid #bfdbfe; }
+    .cg { background:#dcfce7; color:#14532d; border:2px solid #bbf7d0; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── BOTTOM ILLUSTRATION ─────────────────────────── */
+    .bottom-scene {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+      margin-top: -1rem;
+    }
+
+    /* soft layered wave — no dark purple */
+    .wave-svg {
+      position: absolute; bottom: 0; left: 0;
+      width: 100%; height: 100%;
+      display: block;
+    }
+
+    .illus-stage {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      z-index: 2;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .team-img {
+      width: 70%;
+      max-width: 900px;
+      display: block;
+      object-fit: contain;
+      object-position: bottom;
+    }
+
+    /* ── INFO / FOOTER SECTION ───────────────────────── */
+    .info-section {
+      position: relative;
+      background: linear-gradient(180deg, #ede9fe 0%, #ddd6fe 60%, #c4b5fd 100%);
+      padding: .9rem 5rem .7rem;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    /* wave top edge */
+    .info-section::before {
+      content: '';
+      position: absolute; top: -28px; left: 0; right: 0;
+      height: 30px;
+      background: inherit;
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    }
+
+    /* leaf decorations */
+    .info-leaf {
+      position: absolute; bottom: -0.4rem;
+      font-size: 5rem; opacity: .65;
+      pointer-events: none;
+    }
+    .leaf-l { left: 1rem; }
+    .leaf-r { right: 1rem; transform: scaleX(-1); }
+
+    .info-cards {
+      display: flex;
+      justify-content: center;
+      gap: 0;
+      margin-bottom: .8rem;
+    }
+
+    .info-card {
+      display: flex;
+      align-items: flex-start;
+      gap: .8rem;
+      flex: 1;
+      max-width: 300px;
+      padding: 0 1.8rem;
+    }
+
+    .info-card + .info-card {
+      border-left: 1.5px solid rgba(109,40,217,.2);
+    }
+
+    .info-icon-wrap {
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.75);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(109,40,217,.12);
+    }
+
+    .info-text h3 {
+      font-size: .9rem; font-weight: 800; color: #2d1b4e;
+      margin-bottom: .2rem;
+    }
+    .info-text p {
+      font-size: .78rem; color: #5b21b6; font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .info-footer {
+      text-align: center;
+      font-size: .82rem; font-weight: 600; color: #6d28d9;
+      display: flex; align-items: center; justify-content: center; gap: .5rem;
+    }
+    .info-footer a {
+      color: #4c1d95; font-weight: 800; text-decoration: none;
+      display: inline-flex; align-items: center; gap: .3rem;
+    }
+    .info-footer a:hover { text-decoration: underline; }
+    .info-footer .dot { opacity: .5; }
+
+    /* ── MODALS ──────────────────────────────────────── */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(45,27,78,.38); backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 999;
+    }
+    .modal-box {
+      background: #fff; border-radius: 20px;
+      padding: 2rem; width: 100%; max-width: 420px;
+      box-shadow: 0 20px 60px rgba(109,40,217,.18);
+      text-align: center;
+      animation: popIn .2s ease both;
+    }
+    @keyframes popIn {
+      from{ transform:scale(.92); opacity:0 }
+      to  { transform:scale(1);   opacity:1 }
+    }
+    .modal-title { font-size: 1.4rem; font-weight: 800; color: #2d1b4e; margin-bottom: .3rem; }
+    .modal-sub   { font-size: .88rem; color: #9ca3af; margin-bottom: 1.1rem; }
+    .modal-input {
+      width: 100%; padding: .82rem 1.1rem;
+      border: 2px solid #c4b5fd; border-radius: 999px;
+      font-size: .93rem; font-family: 'Nunito',sans-serif; font-weight: 600;
+      color: #2d1b4e; outline: none; margin-bottom: .85rem;
+    }
+    .modal-input:focus { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.1); }
+    .modal-input::placeholder { color: #c4b5fd; font-weight: 500; }
+    .modal-actions { display: flex; gap: .6rem; }
+    .btn-cancel {
+      flex:1; padding:.78rem; background:#f3f4f6; color:#9ca3af;
+      border:none; border-radius:999px; font-size:.93rem; font-weight:700;
+      font-family:'Nunito',sans-serif; cursor:pointer;
+    }
+    .btn-go {
+      flex:1; padding:.78rem;
+      background: linear-gradient(135deg,#6d28d9,#ec4899);
+      color:#fff; border:none; border-radius:999px;
+      font-size:.93rem; font-weight:800; font-family:'Nunito',sans-serif; cursor:pointer;
+    }
+
+    /* ── RESPONSIVE ──────────────────────────────────── */
+    @media (max-width: 900px) {
+      .hero-section { padding: 1.2rem 2rem 1rem; }
+      .sn { width: 140px; padding: 1rem .8rem .9rem; }
+      .sn-icon { font-size: 1.5rem; }
+      .sn-label { font-size: .78rem; }
+      .hero-title { font-size: 3.8rem; }
+      .sn-tl { left: 1%; }
+      .sn-bl { left: 0%; }
+      .sn-tr { right: 1%; }
+      .sn-br { right: 0%; }
+    }
+
+    @media (max-width: 600px) {
+      html, body { overflow: auto; height: auto; }
+      .hero-section {
+        padding: 1rem 1rem .8rem;
+        flex-direction: column;
+      }
+      .sn { position: static; transform: none !important; animation: none !important;
+            width: 46%; margin: .4rem; display: inline-flex;
+            flex-direction: column; align-items: center; }
+      .sn-tl, .sn-bl, .sn-tr, .sn-br { position: static; }
+      .sn-dash { display: none; }
+      .sticky-notes-mobile {
+        display: flex; flex-wrap: wrap; justify-content: center;
+        margin-bottom: .8rem;
+      }
+      .hero-title { font-size: 2.8rem; }
+      .btn-primary, .btn-secondary { padding: .8rem 1.4rem; font-size: .9rem; }
+      .bottom-scene { min-height: 160px; }
+    }
+
+    @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+  </style>
+</head>
+<body>
+
+<div class="bg-blob bb1"></div>
+<div class="bg-blob bb2"></div>
+<div class="bg-blob bb3"></div>
+<div class="bg-blob bb4"></div>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <a class="nav-logo" href="/">
+    <div class="nav-logo-box">🗒️</div>
+    Retro Board
+  </a>
+</nav>
+
+<div class="page">
+
+  <!-- HERO SECTION with absolutely-placed sticky notes -->
+  <div class="hero-section">
+
+    <!-- accent dashes -->
+    <span class="sn-dash sd-tl">╱ ╱</span>
+    <span class="sn-dash sd-bl">╱ ╱</span>
+    <span class="sn-dash sd-tr">╱ ╱</span>
+    <span class="sn-dash sd-br">╱ ╱</span>
+
+    <!-- TOP-LEFT: green -->
+    <div class="sn sn--green sn-tl">
+      <span class="sn-pin">📌</span>
+      <span class="sn-icon">🙂</span>
+      <div class="sn-label">What went<br>well?</div>
+    </div>
+
+    <!-- BOTTOM-LEFT: yellow -->
+    <div class="sn sn--yellow sn-bl">
+      <span class="sn-pin">📌</span>
+      <span class="sn-icon">🌧️</span>
+      <div class="sn-label">What Didn't<br>Go Well?</div>
+    </div>
+
+    <!-- TOP-RIGHT: pink -->
+    <div class="sn sn--pink sn-tr">
+      <span class="sn-pin">📌</span>
+      <span class="sn-icon">💡</span>
+      <div class="sn-label">What did<br>we learn?</div>
+    </div>
+
+    <!-- BOTTOM-RIGHT: blue -->
+    <div class="sn sn--blue sn-br">
+      <span class="sn-pin">📌</span>
+      <span class="sn-icon">🚀</span>
+      <div class="sn-label">Action<br>items?</div>
+    </div>
+
+    <!-- CENTER STACK -->
+    <div class="center">
+      <div class="title-wrap">
+        <span class="spark sp1">╲</span>
+        <span class="spark sp2">╲</span>
+        <span class="spark sp3">╱</span>
+        <span class="spark sp4">╱</span>
+        <h1 class="hero-title">Retro Board</h1>
+      </div>
+      <div class="hero-pill">Reflect &nbsp;•&nbsp; Discuss &nbsp;•&nbsp; Improve &nbsp;•&nbsp; Together</div>
+      <p class="hero-sub">A simple and fun space for team retrospectives 🤍</p>
+      <div class="cta-wrap">
+        <button class="btn-primary"   id="createBtn">＋ &nbsp;Create Retro</button>
+        <button class="btn-secondary" id="joinBtn">👥 &nbsp;Join Board</button>
+      </div>
+      <div class="chips">
+        <span class="chip cy">✨ Four columns</span>
+        <span class="chip cp">🥰 Anonymous voting</span>
+        <span class="chip ck">📥 Export to Markdown</span>
+        <span class="chip cb">☁️ Self-hosted</span>
+        <span class="chip cg">🌱 No database</span>
+      </div>
+    </div>
+
+  </div><!-- /hero-section -->
+
+  <!-- BOTTOM ILLUSTRATION -->
+  <div class="bottom-scene">
+
+    <!-- soft pastel wave -->
+    <svg class="wave-svg" viewBox="0 0 1440 260" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0,60 C360,130 720,10 1080,70 C1200,90 1320,50 1440,70 L1440,260 L0,260Z" fill="#ede9fe" opacity=".5"/>
+      <path d="M0,95 C320,160 640,45 960,105 C1100,130 1280,80 1440,100 L1440,260 L0,260Z" fill="#c4b5fd" opacity=".55"/>
+      <path d="M0,128 C280,188 560,88 840,138 C1020,168 1240,118 1440,138 L1440,260 L0,260Z" fill="#a78bfa" opacity=".6"/>
+      <path d="M0,160 C320,210 640,138 960,165 C1120,180 1300,152 1440,165 L1440,260 L0,260Z" fill="#ddd6fe"/>
+      <path d="M0,195 C360,215 720,185 1080,200 C1240,208 1360,192 1440,198 L1440,260 L0,260Z" fill="#fdf4ff"/>
+    </svg>
+
+    <!-- team illustration image -->
+    <div class="illus-stage">
+      <img class="team-img" src="/static/team.png" alt="Team collaborating"/>
+    </div>
+
+  </div><!-- /bottom-scene -->
+
+  <!-- INFO / FOOTER -->
+  <div class="info-section">
+    <span class="info-leaf leaf-l">🌿</span>
+    <span class="info-leaf leaf-r">🌿</span>
+
+    <div class="info-cards">
+      <div class="info-card">
+        <div class="info-icon-wrap">🚀</div>
+        <div class="info-text">
+          <h3>Quick to Start</h3>
+          <p>Create a board in seconds and share a link.</p>
+        </div>
+      </div>
+      <div class="info-card">
+        <div class="info-icon-wrap">👥</div>
+        <div class="info-text">
+          <h3>Team Friendly</h3>
+          <p>A simple, distraction-free space for honest discussion.</p>
+        </div>
+      </div>
+      <div class="info-card">
+        <div class="info-icon-wrap">🌱</div>
+        <div class="info-text">
+          <h3>Turn Insights into Action</h3>
+          <p>Capture action items and keep your team moving forward.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-footer">
+      <span>Open source</span>
+      <span class="dot">·</span>
+      <span>MIT License</span>
+      <span class="dot">·</span>
+      <a href="https://github.com/2025sl93072/retroboard" target="_blank">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 21.795 24 17.295 24 12c0-6.63-5.37-12-12-12"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+
+</div><!-- /page -->
+
+
+<!-- CREATE MODAL -->
+<div class="modal-overlay" id="createModal" style="display:none">
+  <div class="modal-box">
+    <h2 class="modal-title">Name your Retro 🗒️</h2>
+    <p class="modal-sub">Give your retrospective a name so the team knows what it's for</p>
+    <input type="text" id="boardTitle" class="modal-input"
+           placeholder="e.g. Sprint 42 Retrospective" maxlength="80" autocomplete="off"/>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="createCancel">Cancel</button>
+      <button class="btn-go"     id="createGo">Create →</button>
+    </div>
+  </div>
+</div>
+
+<!-- JOIN MODAL -->
+<div class="modal-overlay" id="joinModal" style="display:none">
+  <div class="modal-box">
+    <h2 class="modal-title">Join a Board 👥</h2>
+    <p class="modal-sub">Paste the board link or ID your team shared with you</p>
+    <input type="text" id="joinInput" class="modal-input" placeholder="https://… or board ID"/>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="joinCancel">Cancel</button>
+      <button class="btn-go"     id="joinGo">Join →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const createModal = document.getElementById('createModal');
+  const titleInput  = document.getElementById('boardTitle');
+
+  document.getElementById('createBtn').addEventListener('click', () => {
+    createModal.style.display = 'flex';
+    titleInput.value = '';
+    setTimeout(() => titleInput.focus(), 50);
+  });
+  document.getElementById('createCancel').addEventListener('click', () => { createModal.style.display = 'none'; });
+  createModal.addEventListener('click', e => { if (e.target === createModal) createModal.style.display = 'none'; });
+  titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') doCreate(); });
+  document.getElementById('createGo').addEventListener('click', doCreate);
+
+  async function doCreate() {
+    const title = titleInput.value.trim() || 'Sprint Retrospective';
+    const btn = document.getElementById('createGo');
+    btn.textContent = 'Creating…'; btn.disabled = true;
+    try {
+      const res  = await fetch('/api/boards', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({title}) });
+      const data = await res.json();
+      window.location.href = `/board/${data.id}?facilitator=${data.facilitator_token}`;
+    } catch {
+      btn.textContent = 'Create →'; btn.disabled = false;
+      alert('Something went wrong. Please try again.');
+    }
+  }
+
+  const joinModal = document.getElementById('joinModal');
+  document.getElementById('joinBtn').addEventListener('click', () => { joinModal.style.display = 'flex'; document.getElementById('joinInput').focus(); });
+  document.getElementById('joinCancel').addEventListener('click', () => { joinModal.style.display = 'none'; });
+  joinModal.addEventListener('click', e => { if (e.target === joinModal) joinModal.style.display = 'none'; });
+  document.getElementById('joinGo').addEventListener('click', () => {
+    const val = document.getElementById('joinInput').value.trim();
+    if (!val) return;
+    const match = val.match(/\/board\/([a-z0-9]+)/);
+    window.location.href = `/board/${match ? match[1] : val}`;
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: retroboard-config
+  namespace: retroboard
+data:
+  POSTGRES_DB: boarddb
+  POSTGRES_USER: retro
+  VOTE_SERVICE_URL: http://vote-service:5002
+  FAC_SERVICE_URL: http://facilitator-service:5003
+  BOARD_SERVICE_URL: http://board-service:5001
+  RABBITMQ_URL: amqp://retro:retro_secret@rabbitmq:5672/
+  REDIS_VOTE_URL: redis://redis-vote:6379
+  REDIS_NOTIFY_URL: redis://redis-notify:6379

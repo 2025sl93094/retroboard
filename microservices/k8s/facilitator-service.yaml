@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: facilitator-pvc
+  namespace: retroboard
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: facilitator-service
+  namespace: retroboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: facilitator-service
+  template:
+    metadata:
+      labels:
+        app: facilitator-service
+    spec:
+      containers:
+        - name: facilitator-service
+          image: 2025sl93094/retroboard-facilitator-service:1.0.0
+          ports:
+            - containerPort: 5003
+          env:
+            - name: DATABASE_URL
+              value: sqlite:////data/facilitator.db
+            - name: RABBITMQ_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: RABBITMQ_URL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5003
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5003
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: facilitator-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: facilitator-service
+  namespace: retroboard
+spec:
+  selector:
+    app: facilitator-service
+  ports:
+    - port: 5003

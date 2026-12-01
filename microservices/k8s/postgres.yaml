@@ -1,0 +1,77 @@
+# PostgreSQL StatefulSet for Board Service
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-board-pvc
+  namespace: retroboard
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-board
+  namespace: retroboard
+spec:
+  serviceName: postgres-board
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-board
+  template:
+    metadata:
+      labels:
+        app: postgres-board
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: retroboard-secret
+                  key: POSTGRES_PASSWORD
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "retro", "-d", "boarddb"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "retro", "-d", "boarddb"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: postgres-board-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-board
+  namespace: retroboard
+spec:
+  selector:
+    app: postgres-board
+  ports:
+    - port: 5432

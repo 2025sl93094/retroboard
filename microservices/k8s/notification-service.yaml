@@ -1,0 +1,74 @@
+# 2 replicas to demonstrate Kubernetes self-healing.
+# Redis message_queue in notification-service/app.py ensures Socket.IO events
+# are shared across both replicas via Redis pub/sub.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: retroboard
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+    spec:
+      containers:
+        - name: notification-service
+          image: 2025sl93094/retroboard-notification-service:1.0.0
+          ports:
+            - containerPort: 5004
+          env:
+            - name: REDIS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: REDIS_NOTIFY_URL
+            - name: RABBITMQ_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: RABBITMQ_URL
+            - name: BOARD_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: BOARD_SERVICE_URL
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: retroboard-secret
+                  key: SECRET_KEY
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5004
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5004
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: retroboard
+spec:
+  selector:
+    app: notification-service
+  ports:
+    - port: 5004
