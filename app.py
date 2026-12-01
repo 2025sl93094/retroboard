@@ -16,10 +16,11 @@ _board_rooms: dict[str, dict] = {}
 BOARDS_DIR = Path("boards")
 BOARDS_DIR.mkdir(exist_ok=True)
 
-COLUMNS = ["went_well", "didnt_go_well", "action_items"]
+COLUMNS = ["went_well", "didnt_go_well", "learned", "action_items"]
 COLUMN_LABELS = {
     "went_well": "What Went Well",
     "didnt_go_well": "What Didn't Go Well",
+    "learned": "What Did We Learn",
     "action_items": "Action Items",
 }
 
@@ -28,11 +29,61 @@ def _board_path(board_id: str) -> Path:
     return BOARDS_DIR / f"{board_id}.json"
 
 
+def _migrate_board(data: dict) -> dict:
+    """Bring old board files up to the current schema in-place."""
+    changed = False
+
+    # Ensure votes_by_user exists
+    if "votes_by_user" not in data:
+        data["votes_by_user"] = {}
+        changed = True
+
+    # Ensure all current columns exist
+    for col in COLUMNS:
+        if col not in data.get("columns", {}):
+            data.setdefault("columns", {})[col] = []
+            changed = True
+
+    # Ensure facilitator / phase fields exist
+    for key, default in [
+        ("facilitator_token", ""),
+        ("phase", "collecting"),
+        ("notes_revealed", False),
+        ("columns_locked", False),
+        ("voting_ends_at", None),
+    ]:
+        if key not in data:
+            data[key] = default
+            changed = True
+
+    # Recompute every note's vote count from votes_by_user (source of truth).
+    # This repairs any drift between the stored integer and actual voter records.
+    votes_by_user = data["votes_by_user"]
+    # Build note_id -> actual_voter_count from votes_by_user
+    vote_counts: dict[str, int] = {}
+    for voter_notes in votes_by_user.values():
+        for note_id in voter_notes:
+            vote_counts[note_id] = vote_counts.get(note_id, 0) + 1
+
+    for col in COLUMNS:
+        for note in data["columns"][col]:
+            correct = vote_counts.get(note["id"], 0)
+            if note.get("votes") != correct:
+                note["votes"] = correct
+                changed = True
+
+    return data, changed
+
+
 def _load_board(board_id: str) -> dict:
     path = _board_path(board_id)
     if not path.exists():
         abort(404)
-    return json.loads(path.read_text())
+    data = json.loads(path.read_text())
+    data, changed = _migrate_board(data)
+    if changed:
+        _save_board(board_id, data)
+    return data
 
 
 def _save_board(board_id: str, data: dict) -> None:
@@ -48,7 +99,11 @@ def _new_id(length: int = 12) -> str:
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    resp = app.make_response(render_template("index.html"))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
 
 
 @app.route("/board/<board_id>")
@@ -130,6 +185,7 @@ def add_note(board_id):
         "text": text,
         "votes": 0,
         "created_at": datetime.utcnow().isoformat() + "Z",
+        "user_token": (body.get("user_token") or "").strip(),
     }
     data["columns"][column].append(note)
     _save_board(board_id, data)
@@ -160,27 +216,40 @@ def vote_note(board_id, note_id):
         for note in data["columns"][column]:
             if note["id"] == note_id:
                 if note_id in user_votes:
+                    # Remove this user's vote
                     user_votes.remove(note_id)
-                    note["votes"] = max(0, note["votes"] - 1)
-                    _save_board(board_id, data)
-                    socketio.emit("board_updated", {}, to=board_id)
-                    return jsonify({"votes": note["votes"], "action": "removed"})
+                    action = "removed"
                 else:
-                    user_votes.append(note_id)
-                    note["votes"] += 1
-                    _save_board(board_id, data)
-                    socketio.emit("board_updated", {}, to=board_id)
-                    return jsonify({"votes": note["votes"], "action": "added"})
+                    # Add this user's vote (no duplicates — guard just in case)
+                    if note_id not in user_votes:
+                        user_votes.append(note_id)
+                    action = "added"
+
+                # Always recompute from source of truth
+                note["votes"] = sum(
+                    1 for v in votes_by_user.values() if note_id in v
+                )
+
+                _save_board(board_id, data)
+                socketio.emit("board_updated", {}, to=board_id)
+                return jsonify({"votes": note["votes"], "action": action})
+
     return jsonify({"error": "Note not found"}), 404
 
 
 @app.route("/api/boards/<board_id>/notes/<note_id>", methods=["DELETE"])
 def delete_note(board_id, note_id):
     data = _load_board(board_id)
+    fac_token = request.args.get("facilitator_token", "")
+    user_token = request.args.get("user_token", "")
+    is_facilitator = bool(fac_token and fac_token == data.get("facilitator_token", ""))
+
     for column in COLUMNS:
         notes = data["columns"][column]
         for i, note in enumerate(notes):
             if note["id"] == note_id:
+                if not is_facilitator and note.get("user_token", "") != user_token:
+                    return jsonify({"error": "Not authorized to delete this note"}), 403
                 notes.pop(i)
                 _save_board(board_id, data)
                 socketio.emit("board_updated", {}, to=board_id)

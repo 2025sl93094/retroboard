@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-gateway-config
+  namespace: retroboard
+data:
+  default.conf: |
+    upstream board_service    { server board-service:5001; }
+    upstream vote_service     { server vote-service:5002; }
+    upstream facilitator_svc  { server facilitator-service:5003; }
+    upstream notification_svc { server notification-service:5004; }
+
+    server {
+      listen 80;
+
+      location /socket.io/ {
+        proxy_pass         http://notification_svc;
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade    $http_upgrade;
+        proxy_set_header   Connection "upgrade";
+        proxy_set_header   Host       $host;
+        proxy_read_timeout 86400s;
+      }
+
+      location ~ ^/api/boards/[^/]+/notes/[^/]+/vote$ {
+        proxy_pass http://vote_service;
+        proxy_set_header Host $host;
+      }
+
+      location ~ ^/api/boards/[^/]+/my_votes {
+        proxy_pass http://vote_service;
+        proxy_set_header Host $host;
+      }
+
+      location ~ ^/api/boards/[^/]+/facilitator {
+        proxy_pass http://facilitator_svc;
+        proxy_set_header Host $host;
+      }
+
+      location / {
+        proxy_pass       http://board_service;
+        proxy_set_header Host            $host;
+        proxy_set_header X-Real-IP       $remote_addr;
+        proxy_read_timeout 30s;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: retroboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+          livenessProbe:
+            exec:
+              command: ["nginx", "-t"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["nginx", "-t"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: nginx-gateway-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: retroboard
+spec:
+  type: LoadBalancer
+  selector:
+    app: gateway
+  ports:
+    - port: 80
+      targetPort: 80

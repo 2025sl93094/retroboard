@@ -162,6 +162,33 @@ def test_delete_note_not_found(client):
     assert res.status_code == 404
 
 
+def test_delete_note_as_owner(client):
+    bid = _make_board(client)
+    nid = client.post(f"/api/boards/{bid}/notes",
+                      json={"column": "went_well", "text": "My note",
+                            "user_token": "owner123"}).get_json()["id"]
+    res = client.delete(f"/api/boards/{bid}/notes/{nid}?user_token=owner123")
+    assert res.status_code == 200
+
+
+def test_delete_note_other_user_forbidden(client):
+    bid = _make_board(client)
+    nid = client.post(f"/api/boards/{bid}/notes",
+                      json={"column": "went_well", "text": "My note",
+                            "user_token": "owner123"}).get_json()["id"]
+    res = client.delete(f"/api/boards/{bid}/notes/{nid}?user_token=intruder456")
+    assert res.status_code == 403
+
+
+def test_delete_note_facilitator_can_delete_any(client):
+    bid, fac = _make_board_fac(client)
+    nid = client.post(f"/api/boards/{bid}/notes",
+                      json={"column": "went_well", "text": "Anyone's note",
+                            "user_token": "owner123"}).get_json()["id"]
+    res = client.delete(f"/api/boards/{bid}/notes/{nid}?facilitator_token={fac}")
+    assert res.status_code == 200
+
+
 # ── Export ────────────────────────────────────────────────────────────────────
 
 def test_export_returns_markdown(client):

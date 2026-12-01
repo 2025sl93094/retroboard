@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RetroBoard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="board-page">
+
+  <header class="board-header">
+    <a href="/" class="logo-small">
+      <span class="logo-icon">📋</span> RetroBoard
+    </a>
+    <span class="header-sep">|</span>
+    <h1 class="board-title" id="boardTitle">Loading…</h1>
+    <div class="header-actions">
+      <span class="presence-badge" id="presence"></span>
+      <button class="btn-copy" id="copyBtn" title="Copy board link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        Copy link
+      </button>
+      <a class="btn-export" id="exportBtn" title="Export to Markdown">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export
+      </a>
+    </div>
+  </header>
+
+  <div class="facilitator-bar" id="facilitatorBar" style="display:none">
+    <span class="fac-badge">👑 Facilitator</span>
+    <div class="fac-divider"></div>
+    <div class="fac-group">
+      <span class="fac-label">Phase:</span>
+      <button class="btn-phase" data-phase="collecting" onclick="facPhase('collecting')">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        Collecting
+      </button>
+      <button class="btn-phase" data-phase="voting" onclick="facPhase('voting')">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="17 11 21 7 17 3"/><line x1="21" y1="7" x2="9" y2="7"/><polyline points="7 21 3 17 7 13"/><line x1="15" y1="17" x2="3" y2="17"/></svg>
+        Voting
+      </button>
+      <button class="btn-phase" data-phase="discussing" onclick="facPhase('discussing')">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        Discussing
+      </button>
+    </div>
+    <div class="fac-divider"></div>
+    <div class="fac-group">
+      <button class="btn-fac-toggle" id="btnReveal" onclick="facReveal()">👁 Reveal Notes</button>
+      <button class="btn-fac-toggle" id="btnLock" onclick="facLock()">🔒 Lock Columns</button>
+    </div>
+    <div class="fac-divider"></div>
+    <div class="fac-group">
+      <span class="fac-label">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Timer:
+      </span>
+      <span class="timer-inline" id="timerCountdown"></span>
+      <button class="btn-fac-timer" onclick="facTimer(2)">2m</button>
+      <button class="btn-fac-timer" onclick="facTimer(5)">5m</button>
+      <button class="btn-fac-timer" onclick="facTimer(10)">10m</button>
+      <button class="btn-fac-timer btn-fac-timer-stop" onclick="facTimer(0)">Stop</button>
+    </div>
+    <div class="fac-divider"></div>
+    <button class="btn-fac-copy" onclick="copyFacLink()">⎘ Copy Facilitator Link</button>
+  </div>
+
+  <div class="status-banner" id="statusBanner" style="display:none">
+    <span class="phase-chip" id="phaseBadge"></span>
+    <span class="status-timer" id="timerCountdownStatus"></span>
+  </div>
+
+  <main class="columns-wrapper" id="columnsWrapper">
+
+    <!-- What Went Well -->
+    <div class="column" id="col-went_well">
+      <div class="column-header col-green">
+        <div class="col-header-top">
+          <span class="col-icon-wrap col-icon-green">✦</span>
+          <div class="col-header-text">
+            <h2>What Went Well</h2>
+            <p class="col-subtitle">Celebrate wins, progress and positive moments.</p>
+          </div>
+          <span class="note-count" id="count-went_well">0</span>
+        </div>
+      </div>
+      <div class="notes-list" id="notes-went_well"></div>
+      <div class="add-note-area">
+        <div class="typing-indicator" id="typing-went_well"></div>
+        <div class="input-wrapper">
+          <span class="input-icon">✏️</span>
+          <textarea class="note-input" id="input-went_well" placeholder="Add a note about what went well..." maxlength="500" rows="1"></textarea>
+        </div>
+        <button class="btn-add btn-add-green" data-column="went_well">Add +</button>
+      </div>
+    </div>
+
+    <!-- What Didn't Go Well -->
+    <div class="column" id="col-didnt_go_well">
+      <div class="column-header col-pink">
+        <div class="col-header-top">
+          <span class="col-icon-wrap col-icon-pink">☁️</span>
+          <div class="col-header-text">
+            <h2>What Didn't Go Well</h2>
+            <p class="col-subtitle">Share blockers, challenges and frustrations.</p>
+          </div>
+          <span class="note-count" id="count-didnt_go_well">0</span>
+        </div>
+      </div>
+      <div class="notes-list" id="notes-didnt_go_well"></div>
+      <div class="add-note-area">
+        <div class="typing-indicator" id="typing-didnt_go_well"></div>
+        <div class="input-wrapper">
+          <span class="input-icon">✏️</span>
+          <textarea class="note-input" id="input-didnt_go_well" placeholder="Add a note about a challenge..." maxlength="500" rows="1"></textarea>
+        </div>
+        <button class="btn-add btn-add-pink" data-column="didnt_go_well">Add +</button>
+      </div>
+    </div>
+
+    <!-- What Did We Learn -->
+    <div class="column" id="col-learned">
+      <div class="column-header col-yellow">
+        <div class="col-header-top">
+          <span class="col-icon-wrap col-icon-yellow">💡</span>
+          <div class="col-header-text">
+            <h2>What Did We Learn?</h2>
+            <p class="col-subtitle">Capture discoveries, insights and takeaways.</p>
+          </div>
+          <span class="note-count" id="count-learned">0</span>
+        </div>
+      </div>
+      <div class="notes-list" id="notes-learned"></div>
+      <div class="add-note-area">
+        <div class="typing-indicator" id="typing-learned"></div>
+        <div class="input-wrapper">
+          <span class="input-icon">✏️</span>
+          <textarea class="note-input" id="input-learned" placeholder="Add a learning or insight..." maxlength="500" rows="1"></textarea>
+        </div>
+        <button class="btn-add btn-add-yellow" data-column="learned">Add +</button>
+      </div>
+    </div>
+
+    <!-- Action Items -->
+    <div class="column" id="col-action_items">
+      <div class="column-header col-purple">
+        <div class="col-header-top">
+          <span class="col-icon-wrap col-icon-purple">🚀</span>
+          <div class="col-header-text">
+            <h2>Action Items</h2>
+            <p class="col-subtitle">Turn discussions into meaningful next steps.</p>
+          </div>
+          <span class="note-count" id="count-action_items">0</span>
+        </div>
+      </div>
+      <div class="notes-list" id="notes-action_items"></div>
+      <div class="add-note-area">
+        <div class="typing-indicator" id="typing-action_items"></div>
+        <div class="input-wrapper">
+          <span class="input-icon">✏️</span>
+          <textarea class="note-input" id="input-action_items" placeholder="Add an action item..." maxlength="500" rows="1"></textarea>
+        </div>
+        <button class="btn-add btn-add-purple" data-column="action_items">Add +</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Bottom wave + leaf decoration -->
+  <div class="board-bottom-deco">
+    <div class="leaf-left">
+      <svg width="80" height="100" viewBox="0 0 80 100" fill="none">
+        <path d="M20 90 C20 90 -10 60 10 30 C30 0 60 10 60 10 C60 10 50 40 30 60 C15 75 20 90 20 90Z" fill="#86efac" opacity="0.6"/>
+        <path d="M25 85 C25 85 5 65 15 40 C25 15 50 20 50 20" stroke="#4ade80" stroke-width="1.5" fill="none" opacity="0.5"/>
+      </svg>
+    </div>
+    <div class="leaf-right">
+      <svg width="80" height="100" viewBox="0 0 80 100" fill="none">
+        <path d="M60 90 C60 90 90 60 70 30 C50 0 20 10 20 10 C20 10 30 40 50 60 C65 75 60 90 60 90Z" fill="#86efac" opacity="0.6"/>
+        <path d="M55 85 C55 85 75 65 65 40 C55 15 30 20 30 20" stroke="#4ade80" stroke-width="1.5" fill="none" opacity="0.5"/>
+      </svg>
+    </div>
+    <svg class="board-wave" viewBox="0 0 1440 60" preserveAspectRatio="none">
+      <path d="M0,30 C240,55 480,5 720,30 C960,55 1200,5 1440,30 L1440,60 L0,60 Z" fill="#ede9fe" opacity="0.6"/>
+      <path d="M0,40 C200,20 400,55 720,38 C1040,21 1240,52 1440,40 L1440,60 L0,60 Z" fill="#ddd6fe" opacity="0.5"/>
+    </svg>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script>
+    const BOARD_ID = "{{ board_id }}";
+    const IS_FACILITATOR = {{ 'true' if is_facilitator else 'false' }};
+    const FACILITATOR_TOKEN = "{{ facilitator_token }}";
+  </script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

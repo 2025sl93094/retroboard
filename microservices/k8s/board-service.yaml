@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: board-service
+  namespace: retroboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: board-service
+  template:
+    metadata:
+      labels:
+        app: board-service
+    spec:
+      containers:
+        - name: board-service
+          image: 2025sl93094/retroboard-board-service:1.0.0
+          ports:
+            - containerPort: 5001
+          env:
+            - name: DATABASE_URL
+              value: postgresql+psycopg2://retro:retro_secret@postgres-board:5432/boarddb
+            - name: RABBITMQ_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: RABBITMQ_URL
+            - name: VOTE_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: VOTE_SERVICE_URL
+            - name: FAC_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: retroboard-config
+                  key: FAC_SERVICE_URL
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5001
+            initialDelaySeconds: 15
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: board-service
+  namespace: retroboard
+spec:
+  selector:
+    app: board-service
+  ports:
+    - port: 5001

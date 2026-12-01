@@ -1,0 +1,125 @@
+services:
+
+  # ── Infrastructure ─────────────────────────────────────────────────────────
+
+  postgres-board:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: boarddb
+      POSTGRES_USER: retro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-retro_secret}
+    volumes:
+      - postgres_board_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U retro -d boarddb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-vote:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_vote_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-notify:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: retro
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-retro_secret}
+    ports:
+      - "15672:15672"   # management UI (optional)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  # ── Microservices ──────────────────────────────────────────────────────────
+
+  board-service:
+    build:
+      context: ..
+      dockerfile: microservices/board-service/Dockerfile
+    environment:
+      DATABASE_URL:  postgresql+psycopg2://retro:${POSTGRES_PASSWORD:-retro_secret}@postgres-board:5432/boarddb
+      RABBITMQ_URL:  amqp://retro:${RABBITMQ_PASSWORD:-retro_secret}@rabbitmq:5672/
+      VOTE_SERVICE_URL: http://vote-service:5002
+      FAC_SERVICE_URL:  http://facilitator-service:5003
+    depends_on:
+      postgres-board:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  vote-service:
+    build:
+      context: ./vote-service
+    environment:
+      REDIS_URL:    redis://redis-vote:6379
+      RABBITMQ_URL: amqp://retro:${RABBITMQ_PASSWORD:-retro_secret}@rabbitmq:5672/
+    depends_on:
+      redis-vote:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  facilitator-service:
+    build:
+      context: ./facilitator-service
+    environment:
+      DATABASE_URL: sqlite:////data/facilitator.db
+      RABBITMQ_URL: amqp://retro:${RABBITMQ_PASSWORD:-retro_secret}@rabbitmq:5672/
+    volumes:
+      - facilitator_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: ./notification-service
+    environment:
+      REDIS_URL:        redis://redis-notify:6379
+      RABBITMQ_URL:     amqp://retro:${RABBITMQ_PASSWORD:-retro_secret}@rabbitmq:5672/
+      BOARD_SERVICE_URL: http://board-service:5001
+    depends_on:
+      redis-notify:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ── API Gateway ────────────────────────────────────────────────────────────
+
+  gateway:
+    image: nginx:1.27-alpine
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - board-service
+      - vote-service
+      - facilitator-service
+      - notification-service
+
+volumes:
+  postgres_board_data:
+  redis_vote_data:
+  rabbitmq_data:
+  facilitator_data:

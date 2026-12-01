@@ -1,4 +1,4 @@
-const COLUMNS = ["went_well", "didnt_go_well", "action_items"];
+const COLUMNS = ["went_well", "didnt_go_well", "learned", "action_items"];
 
 // ── Anonymous avatars ─────────────────────────────────────────────────────────
 
@@ -167,6 +167,13 @@ async function loadBoard() {
   COLUMNS.forEach(col => renderColumn(col, data.columns[col] || []));
 }
 
+const EMPTY_STATES = {
+  went_well:      { icon: "🏆", text: "What made this sprint shine?", hint: "Celebrate the wins, teamwork and little victories." },
+  didnt_go_well:  { icon: "🌧️", text: "What held the team back?", hint: "It's safe to share challenges here." },
+  learned:        { icon: "💡", text: "What did we learn?", hint: "Share a key insight, lesson or takeaway." },
+  action_items:   { icon: "🚀", text: "What will we do differently?", hint: "Turn ideas into action and create next steps." },
+};
+
 function renderColumn(column, notes) {
   const list  = document.getElementById(`notes-${column}`);
   const count = document.getElementById(`count-${column}`);
@@ -174,7 +181,13 @@ function renderColumn(column, notes) {
 
   list.innerHTML = "";
   if (notes.length === 0) {
-    list.innerHTML = `<p class="empty-state">No notes yet — add one below</p>`;
+    const e = EMPTY_STATES[column] || { icon: "📝", text: "No notes yet", hint: "Add one below." };
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-illustration">${e.icon}</div>
+        <span class="empty-text">${e.text}</span>
+        <span class="empty-hint">${e.hint}</span>
+      </div>`;
     return;
   }
 
@@ -193,29 +206,39 @@ function buildNoteCard(note, column) {
     card.innerHTML = `
       <p class="note-text note-hidden-placeholder">🔒 Hidden note</p>
       <div class="note-actions">
-        <button class="btn-vote" disabled title="Reveal notes to vote">▲ <span class="vote-count">${note.votes}</span></button>
+        <button class="btn-vote" disabled title="Reveal notes to vote"><span class="vote-emoji">👍</span> <span class="vote-count">${note.votes}</span></button>
       </div>
     `;
     return card;
   }
 
   card.className = "note-card";
+  const rots = ['-0.8deg', '-0.3deg', '0deg', '0.5deg', '0.9deg', '-0.5deg', '0.3deg'];
+  card.style.setProperty('--note-rot', rots[Math.floor(Math.random() * rots.length)]);
   const voted = _votedNotes.has(note.id);
+  const canDelete = IS_FACILITATOR || note.user_token === USER_TOKEN;
 
   card.innerHTML = `
-    <p class="note-text">${escapeHtml(note.text)}</p>
+    <p class="note-text">${escapeHtml(note.text).replace(/\n/g, '<br>')}</p>
+    <div class="note-meta">
+      <span class="note-meta-icon">👤</span>
+      <span>Anonymous</span>
+    </div>
     <div class="note-actions">
       <button class="btn-vote ${voted ? "voted" : ""}"
         data-id="${note.id}" data-column="${column}"
-        title="${voted ? "Remove your vote" : "Upvote"}">
-        ▲ <span class="vote-count">${note.votes}</span>
+        title="${voted ? "Remove your like" : "Like this note"}">
+        <span class="vote-emoji">${voted ? "👍" : "👍"}</span>
+        <span class="vote-count">${note.votes}</span>
       </button>
-      <button class="btn-delete" data-id="${note.id}" data-column="${column}" title="Delete note">✕</button>
+      ${canDelete ? `<button class="btn-delete" data-id="${note.id}" data-column="${column}" title="Delete note">✕</button>` : ''}
     </div>
   `;
 
   card.querySelector(".btn-vote").addEventListener("click", e => voteNote(e.currentTarget));
-  card.querySelector(".btn-delete").addEventListener("click", e => deleteNote(e.currentTarget));
+  if (canDelete) {
+    card.querySelector(".btn-delete").addEventListener("click", e => deleteNote(e.currentTarget));
+  }
   return card;
 }
 
@@ -239,7 +262,7 @@ async function addNote(column) {
     const res = await fetch(`/api/boards/${BOARD_ID}/notes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ column, text }),
+      body: JSON.stringify({ column, text, user_token: USER_TOKEN }),
     });
     if (!res.ok) {
       _suppressNextBoardUpdate = false;
@@ -285,25 +308,36 @@ async function voteNote(btn) {
   if (data.action === "added") {
     _votedNotes.add(noteId);
     btn.classList.add("voted");
-    btn.title = "Remove your vote";
+    btn.title = "Remove your like";
+    const emoji = btn.querySelector(".vote-emoji");
+    if (emoji) emoji.textContent = "👍";
   } else {
     _votedNotes.delete(noteId);
     btn.classList.remove("voted");
-    btn.title = "Upvote";
+    btn.title = "Like this note";
+    const emoji = btn.querySelector(".vote-emoji");
+    if (emoji) emoji.textContent = "👍";
   }
   btn.classList.remove("pop");
   void btn.offsetWidth;
   btn.classList.add("pop");
-  btn.querySelector(".vote-count").textContent = data.votes;
-  showToast(data.action === "added" ? "Vote added ▲" : "Vote removed");
+  const countEl = btn.querySelector(".vote-count");
+  countEl.textContent = data.votes;
+  countEl.classList.remove("bump");
+  void countEl.offsetWidth;
+  countEl.classList.add("bump");
+  showToast(data.action === "added" ? "👍 Liked!" : "Like removed");
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
 
 async function deleteNote(btn) {
   const noteId = btn.dataset.id;
+  const tokenParam = IS_FACILITATOR
+    ? `facilitator_token=${FACILITATOR_TOKEN}`
+    : `user_token=${USER_TOKEN}`;
   _suppressNextBoardUpdate = true;
-  const res = await fetch(`/api/boards/${BOARD_ID}/notes/${noteId}`, { method: "DELETE" });
+  const res = await fetch(`/api/boards/${BOARD_ID}/notes/${noteId}?${tokenParam}`, { method: "DELETE" });
   if (!res.ok) {
     _suppressNextBoardUpdate = false;
     return;
@@ -316,7 +350,13 @@ async function deleteNote(btn) {
   const remaining = list.querySelectorAll(".note-card").length;
   count.textContent = remaining;
   if (remaining === 0) {
-    list.innerHTML = `<p class="empty-state">No notes yet — add one below</p>`;
+    const e = EMPTY_STATES[column] || { icon: "📝", text: "No notes yet", hint: "Add one below." };
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-illustration">${e.icon}</div>
+        <span class="empty-text">${e.text}</span>
+        <span class="empty-hint">${e.hint}</span>
+      </div>`;
   }
   showToast("Note deleted");
 }
@@ -348,7 +388,8 @@ async function copyFacLink() {
 function applyBoardState(state) {
   const banner = document.getElementById("statusBanner");
   const phaseBadge = document.getElementById("phaseBadge");
-  const timerEl = document.getElementById("timerCountdown");
+  const timerInline = document.getElementById("timerCountdown");
+  const timerStatus = document.getElementById("timerCountdownStatus");
 
   // Always show the status banner
   banner.style.display = "flex";
@@ -384,7 +425,8 @@ function applyBoardState(state) {
 
   // Timer countdown
   clearInterval(_timerInterval);
-  timerEl.textContent = "";
+  if (timerInline) timerInline.textContent = "";
+  if (timerStatus) timerStatus.textContent = "";
   if (state.voting_ends_at) {
     startTimerCountdown(state.voting_ends_at);
   }
@@ -392,18 +434,22 @@ function applyBoardState(state) {
 
 function startTimerCountdown(endsAtIso) {
   const endsAt = new Date(endsAtIso).getTime();
-  const timerEl = document.getElementById("timerCountdown");
+  const timerInline = document.getElementById("timerCountdown");
+  const timerStatus = document.getElementById("timerCountdownStatus");
 
   function tick() {
     const remaining = endsAt - Date.now();
     if (remaining <= 0) {
       clearInterval(_timerInterval);
-      timerEl.textContent = "⏰ Time's up!";
+      if (timerInline) timerInline.textContent = "⏰ 0:00";
+      if (timerStatus) timerStatus.textContent = "⏰ Time's up!";
       return;
     }
     const mins = Math.floor(remaining / 60000);
     const secs = Math.floor((remaining % 60000) / 1000);
-    timerEl.textContent = `⏱ ${mins}:${String(secs).padStart(2, "0")}`;
+    const text = `${mins}:${String(secs).padStart(2, "0")}`;
+    if (timerInline) timerInline.textContent = text;
+    if (timerStatus) timerStatus.textContent = `⏱ ${text}`;
   }
 
   tick();

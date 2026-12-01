@@ -2,3 +2,5 @@ Flask==3.0.3
 flask-socketio>=5.3
 simple-websocket>=0.9
 pytest>=8.0
+gunicorn>=21.0
+eventlet>=0.35
