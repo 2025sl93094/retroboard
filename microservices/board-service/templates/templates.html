@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Templates — RetroBoard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<style>
+  body { margin: 0; font-family: 'Nunito', sans-serif; }
+</style>
+</head>
+<body class="page-shell">
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo">
+    <span class="nav-logo-box">📋</span>
+    RetroBoard
+  </a>
+  <span class="nav-sep">|</span>
+  <div class="nav-links">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/templates" class="active">Templates</a>
+    <a href="/actions">Action Items</a>
+  </div>
+  <button class="theme-toggle" onclick="themeToggle()">🌙</button>
+</nav>
+
+<div class="page-content">
+  <div class="page-hero">
+    <h1>Choose a Template</h1>
+    <p>Pick a retro format to get started — a board will be created instantly.</p>
+  </div>
+
+  <div class="templates-grid">
+    {% for key, tmpl in templates.items() %}
+    <div class="template-card" onclick="createBoard('{{ key }}', '{{ tmpl.label }}')">
+      <div class="template-emoji">{{ tmpl.emoji }}</div>
+      <div class="template-name">{{ tmpl.label }}</div>
+      <div class="template-desc">{{ tmpl.description }}</div>
+      <div class="template-cols">
+        {% set labels = tmpl.get('column_labels', {}) %}
+        {% for col in tmpl.columns %}
+          {% set display = labels.get(col, col.replace('_', ' ').title()) %}
+          <span class="template-col-tag">{{ display }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Create board modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal-box">
+    <div class="modal-title" id="modal-title">New Retrospective</div>
+    <div class="modal-sub">Give your board a name (optional)</div>
+    <input class="modal-input" id="board-name" type="text"
+      placeholder="e.g. Sprint 42 Retro"
+      maxlength="200"
+      onkeydown="if(event.key==='Enter') submitCreate()">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-go" id="btn-go" onclick="submitCreate()">Create Board →</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const MY_BOARDS_KEY = 'retroboard_my_boards';
+let pendingTemplate = null;
+
+function saveMyBoard(id) {
+  try {
+    const ids = JSON.parse(localStorage.getItem(MY_BOARDS_KEY) || '[]');
+    if (!ids.includes(id)) { ids.unshift(id); localStorage.setItem(MY_BOARDS_KEY, JSON.stringify(ids)); }
+  } catch {}
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function createBoard(templateKey, label) {
+  pendingTemplate = templateKey;
+  document.getElementById('modal-title').textContent = label;
+  document.getElementById('board-name').value = '';
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('board-name').focus(), 80);
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  pendingTemplate = null;
+}
+
+async function submitCreate() {
+  const btn = document.getElementById('btn-go');
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
+  const name = document.getElementById('board-name').value.trim();
+  try {
+    const res = await fetch('/api/boards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: name || document.getElementById('modal-title').textContent,
+        template: pendingTemplate,
+      }),
+    });
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+    saveMyBoard(data.id);
+    location.href = `/board/${data.id}?facilitator=${data.facilitator_token}`;
+  } catch (e) {
+    showToast('⚠ Failed to create board: ' + e.message);
+    btn.disabled = false;
+    btn.textContent = 'Create Board →';
+  }
+}
+
+// Close modal on overlay click
+document.getElementById('modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css" />
+  <script src="/static/theme.js"></script>
 </head>
 <body class="board-page">
 
@@ -16,9 +17,16 @@
       <span class="logo-icon">📋</span> RetroBoard
     </a>
     <span class="header-sep">|</span>
+    <a href="/dashboard" class="logo-small" style="font-size:.8rem;opacity:.75;">Dashboard</a>
+    <a href="/templates" class="logo-small" style="font-size:.8rem;opacity:.75;">Templates</a>
+    <a href="/actions" class="logo-small" style="font-size:.8rem;opacity:.75;">Actions</a>
+    <span class="header-sep">|</span>
     <h1 class="board-title" id="boardTitle">Loading…</h1>
     <div class="header-actions">
       <span class="presence-badge" id="presence"></span>
+      <button class="btn-copy" id="summaryBtn" onclick="location.href=window.location.pathname+'/summary'" title="View summary">
+        📊 Summary
+      </button>
       <button class="btn-copy" id="copyBtn" title="Copy board link">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
         Copy link
@@ -27,6 +35,7 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Export
       </a>
+      <button class="theme-toggle" onclick="themeToggle()">🌙</button>
     </div>
   </header>
 
@@ -82,8 +91,8 @@
         <div class="col-header-top">
           <span class="col-icon-wrap col-icon-green">✦</span>
           <div class="col-header-text">
-            <h2>What Went Well</h2>
-            <p class="col-subtitle">Celebrate wins, progress and positive moments.</p>
+            <h2 id="label-went_well">What Went Well</h2>
+            <p class="col-subtitle" id="sub-went_well">Celebrate wins, progress and positive moments.</p>
           </div>
           <span class="note-count" id="count-went_well">0</span>
         </div>
@@ -93,7 +102,7 @@
         <div class="typing-indicator" id="typing-went_well"></div>
         <div class="input-wrapper">
           <span class="input-icon">✏️</span>
-          <textarea class="note-input" id="input-went_well" placeholder="Add a note about what went well..." maxlength="500" rows="1"></textarea>
+          <textarea class="note-input" id="input-went_well" placeholder="Add a note..." maxlength="500" rows="1"></textarea>
         </div>
         <button class="btn-add btn-add-green" data-column="went_well">Add +</button>
       </div>
@@ -105,8 +114,8 @@
         <div class="col-header-top">
           <span class="col-icon-wrap col-icon-pink">☁️</span>
           <div class="col-header-text">
-            <h2>What Didn't Go Well</h2>
-            <p class="col-subtitle">Share blockers, challenges and frustrations.</p>
+            <h2 id="label-didnt_go_well">What Didn't Go Well</h2>
+            <p class="col-subtitle" id="sub-didnt_go_well">Share blockers, challenges and frustrations.</p>
           </div>
           <span class="note-count" id="count-didnt_go_well">0</span>
         </div>
@@ -116,7 +125,7 @@
         <div class="typing-indicator" id="typing-didnt_go_well"></div>
         <div class="input-wrapper">
           <span class="input-icon">✏️</span>
-          <textarea class="note-input" id="input-didnt_go_well" placeholder="Add a note about a challenge..." maxlength="500" rows="1"></textarea>
+          <textarea class="note-input" id="input-didnt_go_well" placeholder="Add a note..." maxlength="500" rows="1"></textarea>
         </div>
         <button class="btn-add btn-add-pink" data-column="didnt_go_well">Add +</button>
       </div>
@@ -128,8 +137,8 @@
         <div class="col-header-top">
           <span class="col-icon-wrap col-icon-yellow">💡</span>
           <div class="col-header-text">
-            <h2>What Did We Learn?</h2>
-            <p class="col-subtitle">Capture discoveries, insights and takeaways.</p>
+            <h2 id="label-learned">What Did We Learn?</h2>
+            <p class="col-subtitle" id="sub-learned">Capture discoveries, insights and takeaways.</p>
           </div>
           <span class="note-count" id="count-learned">0</span>
         </div>
@@ -139,7 +148,7 @@
         <div class="typing-indicator" id="typing-learned"></div>
         <div class="input-wrapper">
           <span class="input-icon">✏️</span>
-          <textarea class="note-input" id="input-learned" placeholder="Add a learning or insight..." maxlength="500" rows="1"></textarea>
+          <textarea class="note-input" id="input-learned" placeholder="Add a note..." maxlength="500" rows="1"></textarea>
         </div>
         <button class="btn-add btn-add-yellow" data-column="learned">Add +</button>
       </div>
@@ -151,8 +160,8 @@
         <div class="col-header-top">
           <span class="col-icon-wrap col-icon-purple">🚀</span>
           <div class="col-header-text">
-            <h2>Action Items</h2>
-            <p class="col-subtitle">Turn discussions into meaningful next steps.</p>
+            <h2 id="label-action_items">Action Items</h2>
+            <p class="col-subtitle" id="sub-action_items">Turn discussions into meaningful next steps.</p>
           </div>
           <span class="note-count" id="count-action_items">0</span>
         </div>

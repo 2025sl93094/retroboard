@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Team — RetroBoard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<style>
+  body { margin: 0; font-family: 'Nunito', sans-serif; }
+</style>
+</head>
+<body class="page-shell">
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo">
+    <span class="nav-logo-box">📋</span>
+    RetroBoard
+  </a>
+  <span class="nav-sep">|</span>
+  <div class="nav-links">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/templates">Templates</a>
+    <a href="/actions">Action Items</a>
+  </div>
+  <button class="theme-toggle" onclick="themeToggle()">🌙</button>
+</nav>
+
+<div class="page-content">
+
+  <!-- Team hero -->
+  <div class="team-hero">
+    <div class="team-avatar">👥</div>
+    <div class="team-info">
+      <h2 id="team-name">{{ team_name }}</h2>
+      <p id="team-id-label">Team · {{ team_id }}</p>
+    </div>
+    <div class="team-actions">
+      <button class="btn-cta" onclick="openNewBoardModal()">+ Start Retro</button>
+    </div>
+  </div>
+
+  <!-- Invite link -->
+  <div class="invite-box">
+    <span class="invite-label">🔗 Invite Link</span>
+    <span class="invite-url" id="invite-url">Loading…</span>
+    <button class="btn-copy-invite" onclick="copyInvite()">Copy</button>
+  </div>
+
+  <!-- Boards list -->
+  <div class="section-head">
+    <h2>Boards</h2>
+    <hr>
+  </div>
+
+  <div id="boards-container">
+    <div class="spinner-wrap"><div class="spinner"></div></div>
+  </div>
+
+</div>
+
+<!-- New board modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal-box">
+    <div class="modal-title">Start a New Retro</div>
+    <div class="modal-sub">Name your retrospective board</div>
+    <input class="modal-input" id="board-name" type="text"
+      placeholder="e.g. Sprint 43 Retro"
+      maxlength="200"
+      onkeydown="if(event.key==='Enter') submitNewBoard()">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-go" id="btn-go" onclick="submitNewBoard()">Create →</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const TEAM_ID     = "{{ team_id }}";
+const INVITE_TOKEN = "{{ invite_token }}";
+const MY_BOARDS_KEY = 'retroboard_my_boards';
+
+function saveMyBoard(id) {
+  try {
+    const ids = JSON.parse(localStorage.getItem(MY_BOARDS_KEY) || '[]');
+    if (!ids.includes(id)) { ids.unshift(id); localStorage.setItem(MY_BOARDS_KEY, JSON.stringify(ids)); }
+  } catch {}
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function fmtDate(iso) {
+  return new Date(iso).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function copyInvite() {
+  const url = document.getElementById('invite-url').textContent;
+  navigator.clipboard.writeText(url).then(() => showToast('✅ Invite link copied!'));
+}
+
+function openNewBoardModal() {
+  document.getElementById('board-name').value = '';
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('board-name').focus(), 80);
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+
+async function submitNewBoard() {
+  const btn = document.getElementById('btn-go');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  const title = document.getElementById('board-name').value.trim() || 'Sprint Retrospective';
+  try {
+    const res = await fetch(`/api/teams/${TEAM_ID}/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, invite_token: INVITE_TOKEN }),
+    });
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+    saveMyBoard(data.id);
+    location.href = `/board/${data.id}?facilitator=${data.facilitator_token}`;
+  } catch (e) {
+    showToast('⚠ ' + e.message);
+    btn.disabled = false; btn.textContent = 'Create →';
+  }
+}
+
+function boardCard(b) {
+  return `
+    <div class="board-card" onclick="location.href='/board/${b.id}'">
+      <div class="board-card-title">${esc(b.title)}</div>
+      <div class="board-card-meta">${fmtDate(b.created_at)}</div>
+      <div class="board-card-stats">
+        <span class="stat-pill">📝 ${b.note_count}</span>
+        <span class="stat-pill ${b.done_count === b.action_count && b.action_count > 0 ? 'green' : 'orange'}">✅ ${b.done_count}/${b.action_count}</span>
+      </div>
+      <div class="board-card-actions" onclick="event.stopPropagation()">
+        <a href="/board/${b.id}" class="btn-card primary">Open</a>
+        <a href="/board/${b.id}/summary" class="btn-card">Summary</a>
+      </div>
+    </div>`;
+}
+
+async function load() {
+  // Set invite URL
+  const inviteUrl = `${location.origin}/team/${TEAM_ID}?join=${INVITE_TOKEN}`;
+  document.getElementById('invite-url').textContent = inviteUrl;
+
+  try {
+    const res = await fetch(`/api/teams/${TEAM_ID}?join=${INVITE_TOKEN}`);
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+
+    document.getElementById('team-name').textContent = data.name;
+
+    const container = document.getElementById('boards-container');
+    if (!data.boards || data.boards.length === 0) {
+      container.innerHTML = `
+        <div class="empty-page">
+          <div class="empty-emoji">📋</div>
+          <h3>No boards yet</h3>
+          <p>Start the team's first retrospective!</p>
+          <br>
+          <button class="btn-cta" onclick="openNewBoardModal()">+ Start Retro</button>
+        </div>`;
+    } else {
+      container.innerHTML = `<div class="cards-grid">${data.boards.map(boardCard).join('')}</div>`;
+    }
+  } catch (e) {
+    document.getElementById('boards-container').innerHTML =
+      `<div class="empty-page"><div class="empty-emoji">⚠️</div><h3>Could not load team</h3><p>${e.message}</p></div>`;
+  }
+}
+
+// Close modal on overlay click
+document.getElementById('modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+load();
+</script>
+</body>
+</html>
