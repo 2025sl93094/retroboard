@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Board Summary — RetroBoard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<style>
+  body { margin: 0; font-family: 'Nunito', sans-serif; }
+</style>
+</head>
+<body class="page-shell">
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo">
+    <span class="nav-logo-box">📋</span>
+    RetroBoard
+  </a>
+  <span class="nav-sep">|</span>
+  <div class="nav-links">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/templates">Templates</a>
+    <a href="/actions">Action Items</a>
+  </div>
+  <button class="theme-toggle" onclick="themeToggle()">🌙</button>
+</nav>
+
+<div class="page-content">
+  <div class="page-hero">
+    <h1 id="board-title">{{ board_title }}</h1>
+    <div class="summary-meta" id="summary-meta">
+      <span class="stat-pill" id="stat-notes">...</span>
+      <span class="stat-pill green" id="stat-actions">...</span>
+      <a href="/board/{{ board_id }}" class="btn-cta secondary" style="font-size:.82rem;padding:.4rem 1rem;margin-left:auto;">Open Board</a>
+      <button class="btn-cta secondary" style="font-size:.82rem;padding:.4rem 1rem;" onclick="copyLink()">🔗 Copy Link</button>
+      <a href="/api/boards/{{ board_id }}/export" class="btn-cta secondary" style="font-size:.82rem;padding:.4rem 1rem;" download>⬇ Export MD</a>
+    </div>
+  </div>
+
+  <div id="summary-body">
+    <div class="spinner-wrap"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const BOARD_ID = "{{ board_id }}";
+
+const COL_META = {
+  went_well:      { label: "What Went Well",       cls: "col-green",  emoji: "✅" },
+  didnt_go_well:  { label: "What Didn't Go Well",   cls: "col-pink",   emoji: "❌" },
+  learned:        { label: "What Did We Learn",      cls: "col-yellow", emoji: "💡" },
+  action_items:   { label: "Action Items",           cls: "col-purple", emoji: "🎯" },
+};
+const COL_ORDER = ["went_well", "didnt_go_well", "learned", "action_items"];
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function copyLink() {
+  navigator.clipboard.writeText(location.href).then(() => showToast('Link copied!'));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function load() {
+  try {
+    const res = await fetch(`/api/boards/${BOARD_ID}`);
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+
+    // Stats
+    let totalNotes = 0, actionCount = 0;
+    COL_ORDER.forEach(c => {
+      const notes = data.columns[c] || [];
+      totalNotes += notes.length;
+      if (c === 'action_items') actionCount = notes.length;
+    });
+    document.getElementById('stat-notes').textContent = `📝 ${totalNotes} notes`;
+    document.getElementById('stat-actions').textContent = `🎯 ${actionCount} actions`;
+
+    // Columns (2-column grid)
+    const cols = COL_ORDER.map(colKey => {
+      const meta = COL_META[colKey];
+      const notes = [...(data.columns[colKey] || [])].sort((a, b) => b.votes - a.votes);
+      const notesHtml = notes.length === 0
+        ? `<div class="summary-empty">No notes in this column.</div>`
+        : notes.map(n => `
+            <div class="summary-note">
+              <span class="summary-note-votes ${n.votes === 0 ? 'zero' : ''}">👍 ${n.votes}</span>
+              <span>${esc(n.text)}</span>
+            </div>`).join('');
+      return `
+        <div class="summary-col">
+          <div class="summary-col-header ${meta.cls}">${meta.emoji} ${esc(meta.label)} <small style="font-weight:600;opacity:.7">(${notes.length})</small></div>
+          <div class="summary-col-body">${notesHtml}</div>
+        </div>`;
+    });
+
+    document.getElementById('summary-body').innerHTML =
+      `<div class="summary-columns">${cols.join('')}</div>`;
+
+  } catch (e) {
+    document.getElementById('summary-body').innerHTML =
+      `<div class="empty-page"><div class="empty-emoji">⚠️</div><h3>Could not load board</h3><p>${e.message}</p></div>`;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

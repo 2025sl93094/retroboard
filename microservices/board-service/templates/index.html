@@ -7,6 +7,7 @@
   <meta http-equiv="Pragma" content="no-cache"/>
   <title>RetroBoard — Run better retrospectives</title>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+  <script src="/static/theme.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -397,6 +398,73 @@
     }
 
     @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+
+    /* ── DARK MODE ───────────────────────────────────── */
+    [data-theme="dark"] body {
+      background: #111009;
+      color: #f2ede4;
+    }
+    [data-theme="dark"] .bb1 { background: #3d1a2b; }
+    [data-theme="dark"] .bb2 { background: #1e1730; }
+    [data-theme="dark"] .bb3 { background: #2a2208; }
+    [data-theme="dark"] .bb4 { background: #172040; }
+
+    [data-theme="dark"] .nav-logo      { color: #f2ede4; }
+    [data-theme="dark"] .nav-logo-box  { background: #2a2208; border-color: #4c2d8e; }
+
+    [data-theme="dark"] .hero-title    { color: #f2ede4; }
+    [data-theme="dark"] .hero-pill     { background: #1e1730; border-color: #4c2d8e; color: #c4b5fd; }
+    [data-theme="dark"] .hero-sub      { color: #c4b5fd; }
+
+    [data-theme="dark"] .sn--green  { background: #122b1a; }
+    [data-theme="dark"] .sn--yellow { background: #2b2309; }
+    [data-theme="dark"] .sn--pink   { background: #2b1020; }
+    [data-theme="dark"] .sn--blue   { background: #172040; }
+    [data-theme="dark"] .sn-label   { color: #f2ede4; }
+    [data-theme="dark"] .sn-dash    { color: #a78bfa; }
+
+    [data-theme="dark"] .btn-primary {
+      background: #4c2d8e;
+      box-shadow: 0 4px 16px rgba(76,45,142,.5);
+    }
+    [data-theme="dark"] .btn-secondary {
+      color: #c4b5fd;
+      border-color: #4c2d8e;
+    }
+    [data-theme="dark"] .btn-secondary:hover { background: #1e1730; }
+
+    [data-theme="dark"] .chip.cy { background:#2b2309; color:#fde68a; border-color:#78600a; }
+    [data-theme="dark"] .chip.cp { background:#1e1730; color:#c4b5fd; border-color:#4c2d8e; }
+    [data-theme="dark"] .chip.ck { background:#2b1020; color:#f9a8d4; border-color:#7c2d50; }
+    [data-theme="dark"] .chip.cb { background:#172040; color:#93c5fd; border-color:#2a4a8c; }
+    [data-theme="dark"] .chip.cg { background:#0d2a18; color:#86efac; border-color:#1a5c38; }
+
+    [data-theme="dark"] .info-section {
+      background: linear-gradient(180deg, #1e1730 0%, #160f28 60%, #0f0820 100%);
+    }
+    [data-theme="dark"] .info-text h3  { color: #f2ede4; }
+    [data-theme="dark"] .info-text p   { color: #a78bfa; }
+    [data-theme="dark"] .info-footer,
+    [data-theme="dark"] .info-footer a { color: #c4b5fd; }
+    [data-theme="dark"] .info-icon-wrap { background: rgba(255,255,255,.08); }
+    [data-theme="dark"] .info-card + .info-card { border-left-color: rgba(167,139,250,.2); }
+
+    [data-theme="dark"] .modal-box   { background: #1c1a14; }
+    [data-theme="dark"] .modal-title { color: #f2ede4; }
+    [data-theme="dark"] .modal-sub   { color: #9c9488; }
+    [data-theme="dark"] .modal-input {
+      border-color: #3b2f6e; background: #252118;
+      color: #f2ede4;
+    }
+    [data-theme="dark"] .modal-input::placeholder { color: #4c2d8e; }
+    [data-theme="dark"] .modal-input:focus { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(167,139,250,.15); }
+    [data-theme="dark"] .btn-cancel { background: #252118; color: #9c9488; }
+
+    [data-theme="dark"] .theme-toggle {
+      border-color: #3b2f6e;
+      color: #f2ede4;
+    }
+    [data-theme="dark"] .theme-toggle:hover { background: #1e1730; }
   </style>
 </head>
 <body>
@@ -412,6 +480,12 @@
     <div class="nav-logo-box">🗒️</div>
     Retro Board
   </a>
+  <div style="display:flex;align-items:center;gap:.2rem;margin-left:1rem;">
+    <a href="/dashboard" style="color:#6d28d9;text-decoration:none;font-size:.85rem;font-weight:700;padding:.35rem .75rem;border-radius:999px;transition:background .15s;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">Dashboard</a>
+    <a href="/templates" style="color:#6d28d9;text-decoration:none;font-size:.85rem;font-weight:700;padding:.35rem .75rem;border-radius:999px;transition:background .15s;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">Templates</a>
+    <a href="/actions" style="color:#6d28d9;text-decoration:none;font-size:.85rem;font-weight:700;padding:.35rem .75rem;border-radius:999px;transition:background .15s;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">Action Items</a>
+  </div>
+  <button class="theme-toggle" onclick="themeToggle()">🌙</button>
 </nav>
 
 <div class="page">

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Action Items — RetroBoard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<style>
+  body { margin: 0; font-family: 'Nunito', sans-serif; }
+</style>
+</head>
+<body class="page-shell">
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo">
+    <span class="nav-logo-box">📋</span>
+    RetroBoard
+  </a>
+  <span class="nav-sep">|</span>
+  <div class="nav-links">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/templates">Templates</a>
+    <a href="/actions" class="active">Action Items</a>
+  </div>
+  <button class="theme-toggle" onclick="themeToggle()">🌙</button>
+</nav>
+
+<div class="page-content">
+  <div class="page-hero">
+    <h1>Action Items</h1>
+    <p>Track and complete action items across all retrospectives.</p>
+  </div>
+
+  <div class="filter-bar">
+    <button class="filter-btn active" id="btn-all"     onclick="setFilter('all')">All</button>
+    <button class="filter-btn"        id="btn-pending" onclick="setFilter('pending')">Pending</button>
+    <button class="filter-btn"        id="btn-done"    onclick="setFilter('done')">Done</button>
+    <span class="filter-spacer"></span>
+    <span class="filter-count" id="action-count"></span>
+  </div>
+
+  <div class="progress-bar-wrap" id="progress-wrap" style="display:none;">
+    <div class="progress-bar-fill" id="progress-fill" style="width:0%"></div>
+  </div>
+
+  <div id="actions-container">
+    <div class="spinner-wrap"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let allItems = [];
+let currentFilter = 'all';
+
+function setFilter(f) {
+  currentFilter = f;
+  ['all','pending','done'].forEach(id =>
+    document.getElementById('btn-' + id).classList.toggle('active', id === f));
+  renderItems();
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function fmtDate(iso) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function updateProgress() {
+  const total = allItems.length;
+  const done  = allItems.filter(i => i.completed).length;
+  const wrap  = document.getElementById('progress-wrap');
+  if (total === 0) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  document.getElementById('progress-fill').style.width = `${Math.round((done / total) * 100)}%`;
+}
+
+function renderItems() {
+  const filtered = allItems.filter(i => {
+    if (currentFilter === 'pending') return !i.completed;
+    if (currentFilter === 'done')    return  i.completed;
+    return true;
+  });
+
+  document.getElementById('action-count').textContent =
+    `${filtered.length} item${filtered.length !== 1 ? 's' : ''}`;
+
+  const container = document.getElementById('actions-container');
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="empty-page">
+        <div class="empty-emoji">🎉</div>
+        <h3>${currentFilter === 'done' ? 'Nothing completed yet' : 'All done!'}</h3>
+        <p>${currentFilter === 'done' ? 'Complete items will appear here.' : 'No pending action items — great work!'}</p>
+      </div>`;
+    return;
+  }
+
+  // Group by board
+  const groups = {};
+  filtered.forEach(item => {
+    if (!groups[item.board_id]) groups[item.board_id] = { title: item.board_title, items: [] };
+    groups[item.board_id].items.push(item);
+  });
+
+  container.innerHTML = Object.entries(groups).map(([boardId, g]) => `
+    <div class="actions-group">
+      <div class="actions-group-header">
+        <span class="actions-group-title">📋 ${esc(g.title)}</span>
+        <a href="/board/${boardId}" class="actions-group-link">Open Board →</a>
+        <a href="/board/${boardId}/summary" class="actions-group-link">Summary →</a>
+      </div>
+      ${g.items.map(item => `
+        <div class="action-item ${item.completed ? 'done' : ''}" id="item-${item.id}">
+          <input type="checkbox" ${item.completed ? 'checked' : ''}
+            onchange="toggleItem('${item.board_id}', '${item.id}', this)">
+          <span class="action-item-text">${esc(item.text)}</span>
+          <span class="action-item-date">${fmtDate(item.created_at)}</span>
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+async function toggleItem(boardId, noteId, checkbox) {
+  checkbox.disabled = true;
+  try {
+    const res = await fetch(`/api/boards/${boardId}/notes/${noteId}/complete`, { method: 'POST' });
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+
+    // Update local state
+    const item = allItems.find(i => i.id === noteId);
+    if (item) item.completed = data.completed;
+
+    // Animate the row
+    const row = document.getElementById('item-' + noteId);
+    if (row) {
+      row.classList.toggle('done', data.completed);
+      const txt = row.querySelector('.action-item-text');
+      if (txt) txt.style.textDecoration = data.completed ? 'line-through' : '';
+    }
+
+    updateProgress();
+    showToast(data.completed ? '✅ Marked done' : '↩ Marked pending');
+  } catch (e) {
+    showToast('⚠ Failed to update');
+    checkbox.checked = !checkbox.checked;
+  }
+  checkbox.disabled = false;
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/action-items');
+    if (!res.ok) throw new Error(res.statusText);
+    allItems = await res.json();
+    updateProgress();
+    renderItems();
+  } catch (e) {
+    document.getElementById('actions-container').innerHTML =
+      `<div class="empty-page"><div class="empty-emoji">⚠️</div><h3>Could not load action items</h3><p>${e.message}</p></div>`;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

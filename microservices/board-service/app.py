@@ -23,6 +23,65 @@ COLUMN_LABELS = {
     "learned": "What Did We Learn",
     "action_items": "Action Items",
 }
+
+# Template definitions — columns and optional starter prompts
+TEMPLATES = {
+    "default": {
+        "label": "Default (4 Columns)",
+        "emoji": "📋",
+        "description": "The classic retrospective format used by most Agile teams.",
+        "columns": ["went_well", "didnt_go_well", "learned", "action_items"],
+    },
+    "start_stop_continue": {
+        "label": "Start / Stop / Continue",
+        "emoji": "🔄",
+        "description": "Focus on what behaviours to adopt, drop, or keep.",
+        "columns": ["went_well", "didnt_go_well", "learned", "action_items"],
+        "column_labels": {
+            "went_well": "Start",
+            "didnt_go_well": "Stop",
+            "learned": "Continue",
+            "action_items": "Action Items",
+        },
+    },
+    "four_ls": {
+        "label": "4Ls",
+        "emoji": "🧪",
+        "description": "Liked, Learned, Lacked, Longed For — a reflection-focused format.",
+        "columns": ["went_well", "didnt_go_well", "learned", "action_items"],
+        "column_labels": {
+            "went_well": "Liked",
+            "didnt_go_well": "Lacked",
+            "learned": "Learned",
+            "action_items": "Longed For",
+        },
+    },
+    "sailboat": {
+        "label": "Sailboat",
+        "emoji": "⛵",
+        "description": "Anchors (risks), Wind (what helps), Rocks (obstacles), Island (goal).",
+        "columns": ["went_well", "didnt_go_well", "learned", "action_items"],
+        "column_labels": {
+            "went_well": "Wind 🌬️",
+            "didnt_go_well": "Anchor ⚓",
+            "learned": "Rocks 🪨",
+            "action_items": "Island 🏝️",
+        },
+    },
+    "mad_sad_glad": {
+        "label": "Mad / Sad / Glad",
+        "emoji": "😤",
+        "description": "Surface emotions to understand team morale and engagement.",
+        "columns": ["went_well", "didnt_go_well", "learned", "action_items"],
+        "column_labels": {
+            "went_well": "Glad 😊",
+            "didnt_go_well": "Mad 😤",
+            "learned": "Sad 😢",
+            "action_items": "Action Items",
+        },
+    },
+}
+
 RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://retro:retro_secret@rabbitmq:5672/")
 VOTE_SERVICE = os.getenv("VOTE_SERVICE_URL", "http://vote-service:5002")
 FAC_SERVICE = os.getenv("FAC_SERVICE_URL", "http://facilitator-service:5003")
@@ -38,8 +97,10 @@ class Board(db.Model):
     id = db.Column(db.String(12), primary_key=True)
     title = db.Column(db.String(200), nullable=False, default="Sprint Retrospective")
     facilitator_token = db.Column(db.String(16), nullable=False)
+    template = db.Column(db.String(50), nullable=False, default="default")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     notes = db.relationship("Note", backref="board", lazy=True, cascade="all, delete-orphan")
+    team_boards = db.relationship("TeamBoard", backref="board", lazy=True, cascade="all, delete-orphan")
 
 
 class Note(db.Model):
@@ -49,7 +110,24 @@ class Note(db.Model):
     column_name = db.Column(db.String(50), nullable=False)
     text = db.Column(db.Text, nullable=False)
     user_token = db.Column(db.String(50), default="")
+    completed = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Team(db.Model):
+    __tablename__ = "teams"
+    id = db.Column(db.String(12), primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    invite_token = db.Column(db.String(16), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    team_boards = db.relationship("TeamBoard", backref="team", lazy=True, cascade="all, delete-orphan")
+
+
+class TeamBoard(db.Model):
+    __tablename__ = "team_boards"
+    team_id = db.Column(db.String(12), db.ForeignKey("teams.id"), primary_key=True)
+    board_id = db.Column(db.String(12), db.ForeignKey("boards.id"), primary_key=True)
+    added_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -106,7 +184,7 @@ def _get_fac_state(board_id: str) -> dict:
     """Fetch facilitator state. Returns safe defaults on failure."""
     defaults = {
         "phase": "collecting",
-        "notes_revealed": True,   # show notes when Fac Service is unreachable
+        "notes_revealed": True,
         "columns_locked": False,
         "voting_ends_at": None,
     }
@@ -121,7 +199,24 @@ def _get_fac_state(board_id: str) -> dict:
     return defaults
 
 
-# ── Routes ────────────────────────────────────────────────────────────────────
+def _board_summary(board, vote_counts=None):
+    """Serialise a Board to a dict suitable for list / summary responses."""
+    if vote_counts is None:
+        vote_counts = _get_vote_counts([n.id for n in board.notes])
+    note_count = len(board.notes)
+    action_count = sum(1 for n in board.notes if n.column_name == "action_items")
+    done_count = sum(1 for n in board.notes if n.column_name == "action_items" and n.completed)
+    return {
+        "id": board.id,
+        "title": board.title,
+        "created_at": board.created_at.isoformat(),
+        "note_count": note_count,
+        "action_count": action_count,
+        "done_count": done_count,
+    }
+
+
+# ── Routes — existing ─────────────────────────────────────────────────────────
 
 @app.route("/health")
 def health():
@@ -151,12 +246,24 @@ def create_board():
     body = request.get_json(silent=True) or {}
     board_id = _new_id(12)
     fac_token = _new_id(16)
+    template_key = body.get("template", "default")
+    if template_key not in TEMPLATES:
+        template_key = "default"
     board = Board(
         id=board_id,
         title=(body.get("title") or "Sprint Retrospective").strip()[:200],
         facilitator_token=fac_token,
+        template=template_key,
     )
     db.session.add(board)
+
+    # If a team_id is provided, link this board to the team
+    team_id = (body.get("team_id") or "").strip()
+    if team_id:
+        team = Team.query.get(team_id)
+        if team:
+            db.session.add(TeamBoard(team_id=team_id, board_id=board_id))
+
     db.session.commit()
     _publish("board.created", {"board_id": board_id, "facilitator_token": fac_token})
     return jsonify({"id": board_id, "facilitator_token": fac_token}), 201
@@ -178,6 +285,7 @@ def get_board(board_id):
             "text": note.text,
             "votes": vote_counts.get(note.id, 0),
             "user_token": note.user_token,
+            "completed": note.completed,
         }
         if not fac_state.get("notes_revealed", True) and not is_facilitator:
             note_data["text"] = ""
@@ -188,6 +296,10 @@ def get_board(board_id):
     return jsonify({
         "id": board_id,
         "title": board.title,
+        "template": board.template,
+        "column_labels": TEMPLATES.get(board.template, TEMPLATES["default"]).get(
+            "column_labels", COLUMN_LABELS
+        ),
         "columns": columns,
         "phase": fac_state.get("phase", "collecting"),
         "notes_revealed": fac_state.get("notes_revealed", True),
@@ -228,7 +340,7 @@ def add_note(board_id):
     _publish("board.note_added", {"board_id": board_id, "note_id": note.id})
     return jsonify({
         "id": note.id, "text": note.text, "votes": 0,
-        "user_token": note.user_token,
+        "user_token": note.user_token, "completed": False,
     }), 201
 
 
@@ -279,6 +391,154 @@ def export_board(board_id):
         headers={"Content-Disposition": f"attachment; filename=retroboard-{today}.md"},
     )
 
+
+# ── Routes — Dashboard ────────────────────────────────────────────────────────
+
+@app.route("/dashboard")
+def dashboard():
+    return render_template("dashboard.html")
+
+
+@app.route("/api/boards", methods=["GET"])
+def list_boards():
+    """Return all boards, ordered by newest first."""
+    boards = Board.query.order_by(Board.created_at.desc()).all()
+    return jsonify([_board_summary(b) for b in boards])
+
+
+# ── Routes — Board Summary ────────────────────────────────────────────────────
+
+@app.route("/board/<board_id>/summary")
+def board_summary(board_id):
+    board = Board.query.get_or_404(board_id)
+    return render_template("summary.html", board_id=board_id, board_title=board.title)
+
+
+# ── Routes — Action Items Tracker ─────────────────────────────────────────────
+
+@app.route("/actions")
+def actions_page():
+    return render_template("actions.html")
+
+
+@app.route("/api/action-items")
+def list_action_items():
+    """Return all action_items notes across all boards, newest board first."""
+    notes = (
+        Note.query
+        .filter_by(column_name="action_items")
+        .join(Board)
+        .order_by(Board.created_at.desc(), Note.created_at.asc())
+        .all()
+    )
+    result = []
+    for note in notes:
+        result.append({
+            "id": note.id,
+            "text": note.text,
+            "completed": note.completed,
+            "board_id": note.board_id,
+            "board_title": note.board.title,
+            "created_at": note.created_at.isoformat(),
+        })
+    return jsonify(result)
+
+
+@app.route("/api/boards/<board_id>/notes/<note_id>/complete", methods=["POST"])
+def toggle_complete(board_id, note_id):
+    note = Note.query.filter_by(id=note_id, board_id=board_id).first_or_404()
+    note.completed = not note.completed
+    db.session.commit()
+    return jsonify({"id": note.id, "completed": note.completed})
+
+
+# ── Routes — Templates Chooser ────────────────────────────────────────────────
+
+@app.route("/templates")
+def templates_page():
+    return render_template("templates.html", templates=TEMPLATES)
+
+
+# ── Routes — Team ─────────────────────────────────────────────────────────────
+
+@app.route("/team/<team_id>")
+def team_page(team_id):
+    team = Team.query.get_or_404(team_id)
+    join_token = request.args.get("join", "")
+    return render_template(
+        "team.html",
+        team_id=team_id,
+        team_name=team.name,
+        invite_token=team.invite_token,
+        join_token=join_token,
+    )
+
+
+@app.route("/api/teams", methods=["POST"])
+def create_team():
+    body = request.get_json(silent=True) or {}
+    name = (body.get("name") or "").strip()[:100]
+    if not name:
+        return jsonify({"error": "Team name is required"}), 400
+    team = Team(id=_new_id(12), name=name, invite_token=_new_id(16))
+    db.session.add(team)
+    db.session.commit()
+    return jsonify({"id": team.id, "name": team.name, "invite_token": team.invite_token}), 201
+
+
+@app.route("/api/teams/<team_id>")
+def get_team(team_id):
+    team = Team.query.get_or_404(team_id)
+    # Verify join token if provided
+    join_token = request.args.get("join", "")
+    if join_token and join_token != team.invite_token:
+        return jsonify({"error": "Invalid invite token"}), 403
+
+    board_links = (
+        TeamBoard.query
+        .filter_by(team_id=team_id)
+        .order_by(TeamBoard.added_at.desc())
+        .all()
+    )
+    boards = []
+    for tb in board_links:
+        b = Board.query.get(tb.board_id)
+        if b:
+            boards.append(_board_summary(b))
+
+    return jsonify({
+        "id": team.id,
+        "name": team.name,
+        "invite_token": team.invite_token,
+        "created_at": team.created_at.isoformat(),
+        "boards": boards,
+    })
+
+
+@app.route("/api/teams/<team_id>/boards", methods=["POST"])
+def add_board_to_team(team_id):
+    team = Team.query.get_or_404(team_id)
+    body = request.get_json(silent=True) or {}
+
+    # Verify invite token
+    if body.get("invite_token") != team.invite_token:
+        return jsonify({"error": "Invalid invite token"}), 403
+
+    board_id = _new_id(12)
+    fac_token = _new_id(16)
+    board = Board(
+        id=board_id,
+        title=(body.get("title") or "Sprint Retrospective").strip()[:200],
+        facilitator_token=fac_token,
+    )
+    db.session.add(board)
+    db.session.add(TeamBoard(team_id=team_id, board_id=board_id))
+    db.session.commit()
+    _publish("board.created", {"board_id": board_id, "facilitator_token": fac_token})
+    return jsonify({"id": board_id, "facilitator_token": fac_token}), 201
+
+
+# ── DB init ───────────────────────────────────────────────────────────────────
 
 def _init_db():
     for attempt in range(10):

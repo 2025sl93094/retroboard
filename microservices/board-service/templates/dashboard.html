@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — RetroBoard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<style>
+  body { margin: 0; font-family: 'Nunito', sans-serif; }
+  .my-boards-toggle {
+    display: flex; align-items: center; gap: .5rem;
+    font-size: .82rem; font-weight: 700; color: #5b21b6;
+    background: #f5f3ff; border: 1.5px solid #c4b5fd;
+    padding: .3rem .85rem; border-radius: 999px; cursor: pointer;
+    user-select: none;
+  }
+  .my-boards-toggle input { accent-color: #5b21b6; cursor: pointer; }
+</style>
+</head>
+<body class="page-shell">
+
+<nav class="site-nav">
+  <a href="/" class="nav-logo">
+    <span class="nav-logo-box">📋</span>
+    RetroBoard
+  </a>
+  <span class="nav-sep">|</span>
+  <div class="nav-links">
+    <a href="/dashboard" class="active">Dashboard</a>
+    <a href="/templates">Templates</a>
+    <a href="/actions">Action Items</a>
+  </div>
+  <div style="margin-left:auto;">
+    <a href="/" class="btn-cta secondary" style="font-size:.82rem;padding:.4rem 1rem;">+ New Board</a>
+  </div>
+  <button class="theme-toggle" onclick="themeToggle()">🌙</button>
+</nav>
+
+<div class="page-content">
+  <div class="page-hero">
+    <h1>Dashboard</h1>
+    <p>All retrospective boards in one place.</p>
+  </div>
+
+  <div class="filter-bar">
+    <button class="filter-btn active" id="btn-all" onclick="setFilter('all')">All Boards</button>
+    <button class="filter-btn" id="btn-mine" onclick="setFilter('mine')">My Boards</button>
+    <span class="filter-spacer"></span>
+    <span class="filter-count" id="board-count"></span>
+  </div>
+
+  <div id="boards-container">
+    <div class="spinner-wrap"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const MY_BOARDS_KEY = 'retroboard_my_boards';
+let allBoards = [];
+let currentFilter = 'all';
+
+function getMyBoards() {
+  try { return JSON.parse(localStorage.getItem(MY_BOARDS_KEY) || '[]'); } catch { return []; }
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  document.getElementById('btn-all').classList.toggle('active', f === 'all');
+  document.getElementById('btn-mine').classList.toggle('active', f === 'mine');
+  renderBoards();
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function renderBoards() {
+  const myIds = getMyBoards();
+  const boards = currentFilter === 'mine'
+    ? allBoards.filter(b => myIds.includes(b.id))
+    : allBoards;
+
+  document.getElementById('board-count').textContent =
+    boards.length === 1 ? '1 board' : `${boards.length} boards`;
+
+  const container = document.getElementById('boards-container');
+
+  if (boards.length === 0) {
+    const isFiltered = currentFilter === 'mine';
+    container.innerHTML = `
+      <div class="empty-page">
+        <div class="empty-emoji">${isFiltered ? '🔖' : '📋'}</div>
+        <h3>${isFiltered ? 'No boards saved yet' : 'No boards yet'}</h3>
+        <p>${isFiltered
+          ? 'Boards you create or visit will appear here.'
+          : 'Create your first retrospective to get started.'}</p>
+        <br>
+        <a href="/" class="btn-cta">+ Create a Board</a>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = `<div class="cards-grid">${boards.map(boardCard).join('')}</div>`;
+}
+
+function boardCard(b) {
+  const doneRatio = b.action_count > 0
+    ? Math.round((b.done_count / b.action_count) * 100) : 0;
+  return `
+    <div class="board-card" onclick="location.href='/board/${b.id}'">
+      <div class="board-card-title">${esc(b.title)}</div>
+      <div class="board-card-meta">${fmtDate(b.created_at)}</div>
+      <div class="board-card-stats">
+        <span class="stat-pill">📝 ${b.note_count} note${b.note_count !== 1 ? 's' : ''}</span>
+        <span class="stat-pill ${b.done_count === b.action_count && b.action_count > 0 ? 'green' : 'orange'}">
+          ✅ ${b.done_count}/${b.action_count} done
+        </span>
+      </div>
+      <div class="board-card-actions" onclick="event.stopPropagation()">
+        <a href="/board/${b.id}" class="btn-card primary">Open Board</a>
+        <a href="/board/${b.id}/summary" class="btn-card">Summary</a>
+      </div>
+    </div>`;
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/boards');
+    if (!res.ok) throw new Error(res.statusText);
+    allBoards = await res.json();
+    renderBoards();
+  } catch (e) {
+    document.getElementById('boards-container').innerHTML =
+      `<div class="empty-page"><div class="empty-emoji">⚠️</div><h3>Could not load boards</h3><p>${e.message}</p></div>`;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

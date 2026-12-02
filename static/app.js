@@ -153,6 +153,14 @@ async function loadBoard() {
   document.getElementById("boardTitle").textContent = data.title;
   document.title = `${data.title} · RetroBoard`;
 
+  // Apply template column labels if the board uses a non-default template
+  if (data.column_labels) {
+    Object.entries(data.column_labels).forEach(([col, label]) => {
+      const h2 = document.getElementById(`label-${col}`);
+      if (h2) h2.textContent = label;
+    });
+  }
+
   // Sync facilitator state from full board data on initial load
   if (data.phase !== undefined) {
     _boardState = {
