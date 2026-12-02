@@ -636,7 +636,7 @@ code.inline {
       </tr>
       <tr>
         <td>Branch / PR</td>
-        <td>feature/microservices &nbsp;·&nbsp; PR #8</td>
+        <td>feature/microservices &nbsp;·&nbsp; PR #9</td>
       </tr>
       <tr>
         <td>Docker Hub</td>
@@ -789,6 +789,27 @@ code.inline {
 
   <div class="toc-entry">
     <span class="toc-num">8.</span>
+    <span class="toc-title">UI Enhancements &amp; New Screens</span>
+    <span class="toc-dots"></span>
+  </div>
+  <div class="toc-entry-sub">
+    <span style="min-width:36px; color:var(--navy); font-weight:700;">8.1</span>
+    <span>Dashboard &amp; Board Summary</span>
+    <span class="toc-dots"></span>
+  </div>
+  <div class="toc-entry-sub">
+    <span style="min-width:36px; color:var(--navy); font-weight:700;">8.2</span>
+    <span>Templates — Dynamic Column Labels</span>
+    <span class="toc-dots"></span>
+  </div>
+  <div class="toc-entry-sub">
+    <span style="min-width:36px; color:var(--navy); font-weight:700;">8.3</span>
+    <span>Action Items Tracker &amp; Dark Mode</span>
+    <span class="toc-dots"></span>
+  </div>
+
+  <div class="toc-entry">
+    <span class="toc-num">9.</span>
     <span class="toc-title">Conclusion &amp; Learnings</span>
     <span class="toc-dots"></span>
   </div>
@@ -1817,11 +1838,84 @@ kubectl delete pod notification-service-5649cdd69f-j5nll -n retroboard</pre>
 
 
 <!-- ══════════════════════════════════════════════════════════
-     SECTION 8 — CONCLUSION
+     SECTION 8 — UI ENHANCEMENTS & NEW SCREENS
 ══════════════════════════════════════════════════════════ -->
 <div class="section page-break">
   <div class="section-num-row">
     <span class="section-num-badge">08</span>
+    <span class="section-title">UI Enhancements &amp; New Screens</span>
+  </div>
+  <hr class="section-rule">
+
+  <p>
+    Beyond the microservices infrastructure, RetroBoard was extended with five new user-facing screens, a template system with dynamic column labels, a persistent dark/light mode toggle, and a consistent navigation bar across all pages. These enhancements demonstrate that the microservices backend supports a full-featured, production-quality user experience.
+  </p>
+
+  <div class="subsection-title">8.1 Dashboard</div>
+  <p>
+    The <code class="inline">/dashboard</code> route renders all retrospective boards as cards showing the board title, creation date, note count, and action-item progress (<em>done / total</em>). Each card has Open Board and Summary buttons. A <strong>My Boards</strong> filter uses <code class="inline">localStorage</code> to show only boards created or joined by the current browser session, without requiring authentication.
+  </p>
+
+  <div class="screenshot-block avoid-break">
+    <img src="report-assets/ui_dashboard.png" alt="RetroBoard Dashboard showing 10 board cards in a 3-column grid">
+    <div class="screenshot-caption">Figure 9 — Dashboard at <code>localhost:8090/dashboard</code> — 10 boards as cards with note count, action-item progress pills, and Open Board / Summary buttons. All Boards and My Boards filter top-left; + New Board shortcut top-right.</div>
+  </div>
+
+  <div class="subsection-title">8.2 Templates — Dynamic Column Labels</div>
+  <p>
+    The <code class="inline">/templates</code> page offers five retrospective formats. When a user selects a template, a modal prompts for a board name, then <code class="inline">POST /api/boards</code> is called with the template key stored in the request body. The board-service persists the <code class="inline">template</code> field on the Board model (PostgreSQL) and returns a <code class="inline">column_labels</code> map in <code class="inline">GET /api/boards/&lt;id&gt;</code>. The board JavaScript reads these labels on load and updates the column <code class="inline">&lt;h2&gt;</code> elements dynamically, so a <strong>Sailboat</strong> board shows <em>Wind / Anchor / Rocks / Island</em> instead of the default four columns.
+  </p>
+
+  <table class="data-table avoid-break">
+    <thead>
+      <tr><th>Template</th><th>Column Labels</th><th>Purpose</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Default (4 Columns)</strong></td><td>Went Well · Didn't Go Well · Learned · Action Items</td><td>Classic Agile retrospective</td></tr>
+      <tr><td><strong>Start / Stop / Continue</strong></td><td>Start · Stop · Continue · Action Items</td><td>Behaviour-change focus</td></tr>
+      <tr><td><strong>4Ls</strong></td><td>Liked · Lacked · Learned · Longed For</td><td>Reflection-focused</td></tr>
+      <tr><td><strong>Sailboat</strong></td><td>Wind · Anchor · Rocks · Island</td><td>Metaphorical risk/goal view</td></tr>
+      <tr><td><strong>Mad / Sad / Glad</strong></td><td>Mad · Sad · Glad · Action Items</td><td>Team morale &amp; emotion surface</td></tr>
+    </tbody>
+  </table>
+
+  <div class="screenshot-block avoid-break">
+    <img src="report-assets/ui_templates.png" alt="RetroBoard Templates page showing 5 retro format cards: Default, Start/Stop/Continue, 4Ls, Sailboat, Mad/Sad/Glad">
+    <div class="screenshot-caption">Figure 10 — Templates page at <code>localhost:8090/templates</code> — five retro format cards each showing their column tags as pills. Selecting a template creates a board with fully customised column headings.</div>
+  </div>
+
+  <div class="subsection-title">8.3 Board Summary &amp; Action Items Tracker</div>
+
+  <p>
+    <strong>Board Summary</strong> (<code class="inline">/board/&lt;id&gt;/summary</code>) is a shareable read-only view of a completed retrospective. Notes are sorted by vote count descending and displayed in a 2×2 column grid. The page includes Copy Link, Export Markdown, and Open Board buttons. It requires no WebSocket connection — a single <code class="inline">GET /api/boards/&lt;id&gt;</code> fetch on load is sufficient.
+  </p>
+
+  <div class="screenshot-block avoid-break">
+    <img src="report-assets/ui_board_summary.png" alt="Board Summary page showing Sprint Retrospective with 4 notes and vote counts">
+    <div class="screenshot-caption">Figure 11 — Board Summary at <code>localhost:8090/board/&lt;id&gt;/summary</code> — read-only 2×2 column grid. Notes are sorted by vote count. Copy Link, Export MD, and Open Board buttons in the header. No login required — the URL alone is the access key.</div>
+  </div>
+
+  <p>
+    The <strong>Action Items Tracker</strong> (<code class="inline">/actions</code>) fetches all action-item notes across every board via <code class="inline">GET /api/action-items</code>, groups them by board, and renders each as a checkbox row. Checking an item calls <code class="inline">POST /api/boards/&lt;id&gt;/notes/&lt;nid&gt;/complete</code> which toggles the <code class="inline">completed</code> boolean on the Note model in PostgreSQL. A three-way filter (All / Pending / Done) is applied client-side without additional API calls.
+  </p>
+
+  <div class="screenshot-block avoid-break">
+    <img src="report-assets/ui_actions_page.png" alt="Action Items tracker showing Sprint Retrospective board with 1 pending action item">
+    <div class="screenshot-caption">Figure 12 — Action Items at <code>localhost:8090/actions</code> — pending action items grouped by board with Open Board → and Summary → links. The All / Pending / Done filter and item count are shown in the toolbar. Checking a box marks the note complete via <code>POST /api/.../complete</code>.</div>
+  </div>
+
+  <p>
+    <strong>Dark / Light Mode:</strong> A 🌙/☀️ toggle button appears on every page (top-right of every nav/header). The preference is saved to <code class="inline">localStorage</code> and applied by <code class="inline">static/theme.js</code> before first paint, eliminating any flash of unstyled content. On first visit, the browser's <code class="inline">prefers-color-scheme</code> media query is used as the default. Full dark-theme overrides were added for all pages via CSS custom properties on the <code class="inline">[data-theme="dark"]</code> attribute on <code class="inline">&lt;html&gt;</code>.
+  </p>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION 9 — CONCLUSION
+══════════════════════════════════════════════════════════ -->
+<div class="section page-break">
+  <div class="section-num-row">
+    <span class="section-num-badge">09</span>
     <span class="section-title">Conclusion &amp; Learnings</span>
   </div>
   <hr class="section-rule">
@@ -1876,6 +1970,21 @@ kubectl delete pod notification-service-5649cdd69f-j5nll -n retroboard</pre>
         <td><strong>Circuit Breaker Demo</strong></td>
         <td>vote-service killed; board continues with votes=0; service restored</td>
         <td>Figures 5–7</td>
+      </tr>
+      <tr>
+        <td><strong>UI: 5 New Screens</strong></td>
+        <td>Dashboard, Board Summary, Action Items, Templates, Team Page — wired to microservices APIs</td>
+        <td>Figures 9–12, <code>board-service/templates/</code></td>
+      </tr>
+      <tr>
+        <td><strong>UI: Template System</strong></td>
+        <td>Template stored on Board model; column labels returned by API; board.html updates headings dynamically</td>
+        <td>Figure 10, <code>board-service/app.py</code> TEMPLATES dict</td>
+      </tr>
+      <tr>
+        <td><strong>UI: Dark / Light Mode</strong></td>
+        <td>theme.js — localStorage persistence, prefers-color-scheme detection, all pages covered</td>
+        <td><code>static/theme.js</code>, <code>static/style.css</code> <code>[data-theme="dark"]</code></td>
       </tr>
     </tbody>
   </table>
@@ -1957,12 +2066,16 @@ kubectl delete pod notification-service-5649cdd69f-j5nll -n retroboard</pre>
       <strong>Kubernetes health probes must be independent.</strong>
       The gateway probe initially proxied to board-service (httpGet /health), creating a circular dependency that caused both to crash-loop during startup. Switching to <code class="inline">nginx -t</code> (exec probe) made the gateway probe self-contained.
     </li>
+    <li style="margin-bottom:10px;">
+      <strong>UI and infrastructure must be designed together.</strong>
+      Adding five new screens exposed gaps in the backend: the Board model needed a <code class="inline">template</code> column, the Note model needed a <code class="inline">completed</code> boolean, and the API needed to return <code class="inline">column_labels</code>. Each schema change required a volume drop because <code class="inline">db.create_all()</code> does not ALTER existing tables — a production system would use Alembic migrations.
+    </li>
   </ol>
 
   <div class="callout avoid-break">
     <div class="callout-title">GitHub Repository</div>
     <p>All source code, Dockerfiles, docker-compose.yml, and Kubernetes manifests are available at:<br>
-    <strong>https://github.com/2025sl93094/retroboard</strong> — branch: <code class="inline">feature/microservices</code> — PR #8</p>
+    <strong>https://github.com/2025sl93094/retroboard</strong> — branch: <code class="inline">feature/microservices</code> — PR #9</p>
   </div>
 </div>
 
